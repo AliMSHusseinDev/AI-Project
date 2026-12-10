@@ -7,14 +7,29 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle
 from reportlab.graphics.shapes import Drawing, Rect, Ellipse, Line, Polygon, String
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 
 ROOT = Path(__file__).resolve().parents[1]
-GREEN = colors.HexColor("#1c5947")
-INK = colors.HexColor("#223b34")
-LIGHT = colors.HexColor("#edf4ef")
-GRAY = colors.HexColor("#61746a")
-GOLD = colors.HexColor("#ac692d")
+BLACK = colors.black
 WIDTH = 490
+FONT = "Helvetica"
+BOLD = "Helvetica-Bold"
+
+# Embed fonts where the Linux print image supplies them. Helvetica remains the
+# portable fallback for the Windows documentation workflow.
+FONT_DIRECTORY = Path("/usr/share/fonts/truetype/liberation")
+FONT_WEIGHTS = ("Regular", "Bold", "Italic", "BoldItalic")
+if all((FONT_DIRECTORY / f"LiberationSans-{weight}.ttf").is_file() for weight in FONT_WEIGHTS):
+    for weight in FONT_WEIGHTS:
+        name = f"LiberationSans-{weight}"
+        pdfmetrics.registerFont(TTFont(name, str(FONT_DIRECTORY / f"{name}.ttf")))
+    FONT = "LiberationSans-Regular"
+    BOLD = "LiberationSans-Bold"
+    pdfmetrics.registerFontFamily(
+        FONT, normal=FONT, bold=BOLD,
+        italic="LiberationSans-Italic", boldItalic="LiberationSans-BoldItalic",
+    )
 
 
 def paragraph(text, kind="body"):
@@ -31,8 +46,8 @@ def paragraph(text, kind="body"):
         str(text),
         ParagraphStyle(
             kind,
-            fontName="Helvetica-Bold" if bold else "Helvetica",
-            textColor=GREEN if bold else INK,
+            fontName=BOLD if bold else FONT,
+            textColor=BLACK,
             fontSize=size,
             leading=leading,
             spaceBefore=8 if kind == "heading" else 0,
@@ -51,8 +66,8 @@ def table(rows, widths):
     result.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#d4e5d8")),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT]),
+                ("LINEBELOW", (0, 0), (-1, 0), 0.65, BLACK),
+                ("LINEBELOW", (0, 1), (-1, -1), 0.25, BLACK),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 7),
                 ("TOPPADDING", (0, 0), (-1, -1), 6),
@@ -63,22 +78,21 @@ def table(rows, widths):
     return result
 
 
-def save(path, title, content, series="Course documentation"):
+def save(path, title, content, series="Course documentation", *, page_offset=0):
     path.parent.mkdir(parents=True, exist_ok=True)
 
     def frame(canvas, doc):
         w, h = A4
-        canvas.setFillColor(GREEN)
+        canvas.setFillColor(BLACK)
         canvas.rect(0, h - 8, w, 8, fill=1, stroke=0)
-        canvas.setFont("Helvetica-Bold", 9)
+        canvas.setFont(BOLD, 9)
         canvas.drawString(50, h - 40, "AI PROJECT   /   " + series.upper())
-        canvas.setFillColor(GRAY)
-        canvas.setFont("Helvetica", 9)
+        canvas.setFont(FONT, 9)
         canvas.drawRightString(w - 50, h - 40, "AI310 / CS361    |    Fall 2026")
-        canvas.setStrokeColor(colors.HexColor("#ccdbd0"))
+        canvas.setStrokeColor(BLACK)
         canvas.line(50, 42, w - 50, 42)
         canvas.drawString(50, 27, "Wireless sensor network deployment optimization")
-        canvas.drawRightString(w - 50, 27, str(doc.page))
+        canvas.drawRightString(w - 50, 27, str(doc.page + page_offset))
 
     doc = SimpleDocTemplate(
         str(path),
@@ -102,9 +116,9 @@ def label(d, x, y, text, size=9):
                 x,
                 y - line_number * (size + 2),
                 line,
-                fontName="Helvetica",
+                fontName=FONT,
                 fontSize=size,
-                fillColor=INK,
+                fillColor=BLACK,
                 textAnchor="middle",
             )
         )
@@ -112,7 +126,7 @@ def label(d, x, y, text, size=9):
 
 def arrow(d, points, caption=None):
     for (x, y), (xx, yy) in zip(points, points[1:]):
-        d.add(Line(x, y, xx, yy, strokeColor=GRAY, strokeWidth=1.2))
+        d.add(Line(x, y, xx, yy, strokeColor=BLACK, strokeWidth=1.2))
     (x, y), (xx, yy) = points[-2:]
     angle = atan2(yy - y, xx - x)
     d.add(
@@ -125,8 +139,8 @@ def arrow(d, points, caption=None):
                 xx - 6 * cos(angle + 0.45),
                 yy - 6 * sin(angle + 0.45),
             ],
-            fillColor=GRAY,
-            strokeColor=GRAY,
+            fillColor=BLACK,
+            strokeColor=BLACK,
         )
     )
     if caption:
@@ -147,8 +161,8 @@ def box(d, x, y, w, h, text, shape="box"):
             rx=5 if shape == "process" else 0,
             ry=5 if shape == "process" else 0,
         )
-    node.fillColor = LIGHT
-    node.strokeColor = GREEN
+    node.fillColor = colors.white
+    node.strokeColor = BLACK
     d.add(node)
     label(d, x, y - 3 + (len(text.split("\n")) - 1) * 5.5, text)
 
@@ -215,8 +229,8 @@ def dfd():
     arrow(d, [(97, 187), (165, 187)], (131, 193, "settings"))
     arrow(d, [(304, 187), (346, 187)], (325, 193, "terrain"))
     # Parallel horizontal lines are a data store.
-    d.add(Line(342, 119, 476, 119, strokeColor=GREEN))
-    d.add(Line(342, 91, 476, 91, strokeColor=GREEN))
+    d.add(Line(342, 119, 476, 119, strokeColor=BLACK))
+    d.add(Line(342, 91, 476, 91, strokeColor=BLACK))
     label(d, 409, 102, "D1  Run results")
     arrow(d, [(411, 166), (411, 120)], (437, 140, "metrics"))
     box(d, 235, 55, 150, 42, "3. Display results\nor export a table", "process")
@@ -227,16 +241,16 @@ def dfd():
 
 def use_cases():
     d = Drawing(WIDTH, 274)
-    d.add(Rect(128, 8, 352, 253, fillColor=None, strokeColor=GRAY))
+    d.add(Rect(128, 8, 352, 253, fillColor=None, strokeColor=BLACK))
     label(d, 304, 245, "AI Project deployment studio", 10)
-    d.add(Ellipse(44, 148, 9, 9, fillColor=LIGHT, strokeColor=INK))
+    d.add(Ellipse(44, 148, 9, 9, fillColor=colors.white, strokeColor=BLACK))
     for x, y, xx, yy in [
         (44, 139, 44, 110),
         (27, 128, 61, 128),
         (44, 110, 31, 92),
         (44, 110, 57, 92),
     ]:
-        d.add(Line(x, y, xx, yy, strokeColor=INK))
+        d.add(Line(x, y, xx, yy, strokeColor=BLACK))
     label(d, 44, 77, "Student")
     # One association per ellipse. The left rail bundles lines from the same actor.
     names = [
@@ -254,7 +268,7 @@ def use_cases():
         y = 221 - i * 24
         d.add(
             Line(
-                62, 127, 206, y, strokeColor=colors.HexColor("#9bada2"), strokeWidth=0.7
+                62, 127, 206, y, strokeColor=BLACK, strokeWidth=0.7
             )
         )
         box(d, 307, y, 202, 22, name, "ellipse")
@@ -289,12 +303,13 @@ def convergence(records):
     x = lambda n: 50 + n * 4
     y = lambda v: 32 + 112 * (v - low) / (high - low)
     for v in (low, (high + low) // 2, high):
-        d.add(Line(50, y(v), 450, y(v), strokeColor=colors.lightgrey))
+        d.add(Line(50, y(v), 450, y(v), strokeColor=BLACK, strokeWidth=0.35))
         label(d, 33, y(v) - 3, str(v), 8)
     for n in (0, 25, 50, 75, 100):
         label(d, x(n), 19, str(n), 8)
     label(d, 244, 4, "Unique fitness evaluations")
-    for r, color in zip(sample, (GREEN, GOLD)):
+    for r in sample:
+        dash = None if r["algorithm"] == "GA" else [4, 2]
         points = r["history"]
         for first, last in zip(points, points[1:]):
             d.add(
@@ -303,7 +318,8 @@ def convergence(records):
                     y(first["cost"]),
                     x(last["evaluations"]),
                     y(first["cost"]),
-                    strokeColor=color,
+                    strokeColor=BLACK,
+                    strokeDashArray=dash,
                     strokeWidth=2,
                 )
             )
@@ -313,11 +329,12 @@ def convergence(records):
                     y(first["cost"]),
                     x(last["evaluations"]),
                     y(last["cost"]),
-                    strokeColor=color,
+                    strokeColor=BLACK,
+                    strokeDashArray=dash,
                     strokeWidth=2,
                 )
             )
-    label(d, 175, 159, "Best cost   |   GA in green, MA in orange")
+    label(d, 175, 159, "Best cost   |   GA solid, MA dashed")
     return d
 
 
@@ -329,13 +346,13 @@ def scale_chart(summary):
     for i, name in enumerate(("scale20", "scale40", "scale60")):
         y = 85 - 29 * i
         label(d, 43, y - 2, name[5:] + " × " + name[5:], 9)
-        for algorithm, offset, color in [("GA", 4, GREEN), ("MA", -7, GOLD)]:
+        for algorithm, offset, color in [("GA", 4, BLACK), ("MA", -7, colors.white)]:
             row = next(
                 r for r in summary if r["case"] == name and r["algorithm"] == algorithm
             )
             width = scale * row["mean"]
-            d.add(Rect(origin, y + offset, width, 7, fillColor=color, strokeColor=None))
+            d.add(Rect(origin, y + offset, width, 7, fillColor=color, strokeColor=BLACK))
             label(d, origin + width + 21, y + offset, row["mean"].__format__(".1f"), 8)
-    d.add(Line(origin, 19, origin, 100, strokeColor=GRAY))
-    label(d, 245, 5, "Mean active sensors from zero   |   GA in green, MA in orange")
+    d.add(Line(origin, 19, origin, 100, strokeColor=BLACK))
+    label(d, 245, 5, "Mean active sensors from zero   |   GA filled, MA outlined")
     return d

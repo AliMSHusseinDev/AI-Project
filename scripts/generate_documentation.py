@@ -14,7 +14,7 @@ from report_layout import (
 )
 from literature import write_reviews, REVISION
 
-DOC = ROOT / "Documentation"
+DOC = ROOT / "Documentation/dist"
 DATA = json.loads((ROOT / "Assessment/evidence/trials.json").read_text())
 
 
@@ -39,6 +39,16 @@ def results_table(summary):
         ],
         [78, 62, 48, 46, 90, 85, 70],
     )
+
+
+def paired_results():
+    return [
+        p("Each row covers ten trials on one fixed terrain. GA and MA share algorithm seeds 100 to 109. Population is 12, the generation limit is 150, and the cap is 100 distinct scores per run. Times include terrain setup, search and the independent audit. SD is the sample standard deviation of feasible sensor counts."),
+        results_table(DATA["summary"]),
+        h("Convergence on scale40, seed 100"),
+        convergence(DATA["records"]),
+        p("The seed already gives a feasible layout here. Each drop removes sensors while preserving coverage and connectivity. At this budget GA had a lower mean count on all five terrains. MA used part of its score budget on local moves. The browser experiments use a separate cap of 600. The results describe these terrains and budgets."),
+    ]
 
 
 def main():
@@ -153,13 +163,13 @@ def main():
             ),
             h("Checked sources"),
             p(
-                '<link href="https://github.com/contiki-ng/cooja" color="#17674e"><u>Cooja official project and README</u></link>'
+                '<link href="https://github.com/contiki-ng/cooja" color="#000000"><u>Cooja official project and README</u></link>'
             ),
             p(
-                '<link href="https://github.com/nsnam/ns-3-dev-git" color="#17674e"><u>ns-3 official GitHub mirror and project overview</u></link>'
+                '<link href="https://github.com/nsnam/ns-3-dev-git" color="#000000"><u>ns-3 official GitHub mirror and project overview</u></link>'
             ),
             p(
-                f'<link href="https://raw.githubusercontent.com/openjournals/joss-papers/{REVISION}/joss.02828/10.21105.joss.02828.pdf" color="#17674e"><u>PySensors publication in the journal archive</u></link>'
+                f'<link href="https://raw.githubusercontent.com/openjournals/joss-papers/{REVISION}/joss.02828/10.21105.joss.02828.pdf" color="#000000"><u>PySensors publication in the journal archive</u></link>'
             ),
         ],
     )
@@ -258,15 +268,7 @@ def main():
             ),
             PageBreak(),
             h("Paired experiment results"),
-            p(
-                "Each row covers ten trials on one fixed terrain. Seeds 100 to 109 were shared within each GA and MA pair. Population was 12 and the cap was 100 scores. The clock includes terrain setup and the independent audit. SD is the sample standard deviation of feasible counts."
-            ),
-            results_table(DATA["summary"]),
-            h("Convergence on scale40, seed 100"),
-            convergence(DATA["records"]),
-            p(
-                "The seed already gives a feasible layout here. Each drop removes sensors while keeping both constraints. GA had a lower mean count on all five supplemental recipes at this budget. See Assessment for the separate five GUI comparisons at a cap of 600. MA spent part of its budget scoring local moves. These five terrains and short budgets limit how far the result can be generalized."
-            ),
+            *paired_results(),
         ],
     )
     write(

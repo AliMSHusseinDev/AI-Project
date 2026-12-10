@@ -10,8 +10,33 @@ from backend.app.benchmarks import CASES, scenario
 from backend.app.environment import Environment, generate
 from backend.app.evolution import Settings, optimize
 from backend.app.validation import validate
+from scripts.compare_operators import CASES as OPERATOR_CASES, SEEDS, SETTINGS, configurations
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_operator_trials(evidence):
+    rows = json.loads((evidence / "operator_trials.json").read_text())["records"]
+    index = {
+        (r["case"], r["seed"], r["algorithm"], r["variant"]): r for r in rows
+    }
+    expected = 0
+    for name in OPERATOR_CASES:
+        env = scenario(name)
+        for seed in SEEDS:
+            settings = SETTINGS.model_copy(update={"seed": seed})
+            for method in ("GA", "MA"):
+                for variant, config, _ in configurations(method, settings):
+                    record = index[name, seed, method, variant]
+                    assert record["environment_id"] == env.identifier()
+                    assert record["settings"] == config.model_dump()
+                    assert record["evaluations"] == config.budget
+                    assert record["history"][-1]["cost"] == record["cost"]
+                    claimed_feasible = record | {"holes": [], "unreachable": [], "feasible": True}
+                    assert validate(env, claimed_feasible)["passed"]
+                    expected += 1
+    assert expected == len(index) == len(rows)
+    return expected
 
 
 def check(replay=False):
@@ -109,17 +134,14 @@ def check(replay=False):
     assert all(int(suite.attrib[k]) == 0 for k in ("failures", "skipped", "errors"))
     assert len(json.loads((evidence / "browser.json").read_text())) >= 5
     docs = ROOT / "Documentation"
-    assert (
-        len(list(docs.glob("*.pdf"))) == 6
-        and len(list((docs / "Literature Review").glob("*.pdf"))) == 7
-    )
-    for path in [
-        *docs.rglob("*.pdf"),
-        ROOT / "Assessment/Assessment Evidence and Experiments.pdf",
-    ]:
+    pdfs = ("Documentation.pdf", "Literature.pdf", "Our Cover Sheet.pdf")
+    for filename in pdfs:
+        path = docs / filename
         assert path.read_bytes().startswith(b"%PDF"), path
+    operator_count = check_operator_trials(evidence)
     print(
-        f"Verified five GUI comparisons and 50 supplemental pairs, 10 statistical summaries, {suite.attrib['tests']} test records, browser evidence and 14 PDFs."
+        f"Verified five GUI comparisons, 50 supplemental pairs, {operator_count} operator trials, "
+        f"10 statistical summaries, {suite.attrib['tests']} test records, browser evidence and three PDFs."
     )
     if replay:
         print(

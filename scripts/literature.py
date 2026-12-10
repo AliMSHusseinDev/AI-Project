@@ -74,7 +74,7 @@ def write_reviews(folder):
         body = [
             paragraph(escape(authors) + f" ({year}). Journal of Open Source Software."),
             paragraph(
-                f'<link href="{url}" color="#17674e"><u>Read the paper in the journal archive</u></link>   |   DOI 10.21105/joss.{identifier}',
+                f'<link href="{url}" color="#000000"><u>Read the paper in the journal archive</u></link>   |   DOI 10.21105/joss.{identifier}',
                 "small",
             ),
         ]

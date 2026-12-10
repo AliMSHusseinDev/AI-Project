@@ -1,6 +1,8 @@
 """Build the assessment from the five browser comparisons and the executed tests."""
 
+import argparse
 import json
+from pathlib import Path
 from xml.etree import ElementTree as ET
 from reportlab.platypus import PageBreak
 from report_layout import ROOT, paragraph as p, heading as h, save, table
@@ -71,7 +73,7 @@ for index, (entry, (size, count), question) in enumerate(
 body = [
     h("1   How the project meets the criteria"),
     p(
-        "Complexity and correctness: the Python search balances coverage, relays and sensor count. Experiment quality: five paired GUI runs save exact maps, seeds and measurements. Design: Documents 1, 2, 6 and 7 connect the five diagrams to the code. Implementation: backend/tests and scripts/check_browser.py check the calculations and the student workflow."
+        "The Python search minimizes sensor count subject to coverage and connectivity. The five paired GUI runs save exact maps, seeds and measurements. The system diagram and GA/MA flowcharts explain the implementation. The backend and browser regression checks exercise the calculations and the studio workflow."
     ),
     h("2   Run these five experiments"),
     p(
@@ -153,13 +155,16 @@ body += [
     ),
     h("Reproduce the evidence"),
     p(
-        "Assessment/evidence/assessment_runs.json records the five GUI pairs. With both servers running, scripts/run_assessment.py repeats them in Chromium. See README.md for the command. tests.xml and browser.json record the regression checks. The separate trials.json and summary.csv files contain supplemental repeated runs with a different budget and seeds. Document 6 reports those results.",
+        "Assessment/evidence/assessment_runs.json records the five GUI pairs. With both servers running, scripts/run_assessment.py repeats them in Chromium. See README.md for the command. tests.xml and browser.json record the regression checks. The separate trials.json and summary.csv files support the paired-trials table earlier in this report.",
         "small",
     ),
 ]
-save(
-    folder / "Assessment Evidence and Experiments.pdf",
-    "Assessment evidence and experiments",
-    body,
-    "Assessment",
-)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=folder / "dist/Assessment.pdf")
+    parser.add_argument("--page-offset", type=int, default=0)
+    args = parser.parse_args()
+    save(
+        args.out, "Assessment evidence and experiments", body, "Assessment",
+        page_offset=args.page_offset,
+    )

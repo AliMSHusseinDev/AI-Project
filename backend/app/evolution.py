@@ -1,7 +1,8 @@
+from dataclasses import dataclass
 from math import dist
 import random
 from time import perf_counter
-from typing import Literal
+from typing import Callable, Literal
 from pydantic import Field
 from .environment import Model
 from .fitness import Terrain, Evaluator
@@ -33,9 +34,10 @@ def connected_seed(terrain):
     return frozenset(selected), not missing
 
 
-def select_parent(population, evaluator, rng):
+def select_parent(population, evaluator, rng, tournament_size=3):
     return min(
-        rng.sample(population, 3), key=lambda child: evaluator.evaluate(child).cost
+        rng.sample(population, tournament_size),
+        key=lambda child: evaluator.evaluate(child).cost,
     )
 
 
@@ -48,8 +50,11 @@ def geographic_crossover(first, second, terrain, rng):
     )
 
 
-def mutate(child, terrain, rng, operation=None):
-    operation = operation or rng.choice(("move", "add", "remove"))
+MUTATION_OPERATIONS = ("move", "add", "remove")
+
+
+def mutate(child, terrain, rng, operation=None, *, operations=MUTATION_OPERATIONS):
+    operation = operation or rng.choice(operations)
     sites = set(child)
     if operation in ("move", "remove") and sites:
         old = rng.choice(sorted(sites))
@@ -121,9 +126,28 @@ def improve_deployment_with_local_search(child, evaluator, rng, stats):
     return child
 
 
+@dataclass(frozen=True)
+class SearchOperators:
+    """Operator choices for controlled offline comparisons."""
+
+    tournament_size: int = 3
+    crossover: Callable = geographic_crossover
+    mutation_operations: tuple[str, ...] = MUTATION_OPERATIONS
+    elites: int = 2
+
+
 def optimize(
-    environment, settings, algorithm: Literal["GA", "MA"], progress=lambda *args: None
+    environment,
+    settings,
+    algorithm: Literal["GA", "MA"],
+    progress=lambda *args: None,
+    *,
+    operators=SearchOperators(),
 ):
+    if not 1 <= operators.tournament_size <= settings.population:
+        raise ValueError("Tournament size must fit the population")
+    if not 0 <= operators.elites < settings.population:
+        raise ValueError("Elite count must leave room for offspring")
     started = perf_counter()
     terrain = Terrain(environment)
     evaluator = Evaluator(terrain, settings.budget)
@@ -155,18 +179,25 @@ def optimize(
             or not possible
         ):
             break
-        children = sorted(population, key=lambda p: evaluator.evaluate(p).cost)[:2]
+        children = sorted(population, key=lambda p: evaluator.evaluate(p).cost)[
+            :operators.elites
+        ]
         while (
             len(children) < settings.population
             and len(evaluator.cache) < settings.budget
         ):
-            child = select_parent(population, evaluator, rng)
+            child = select_parent(
+                population, evaluator, rng, operators.tournament_size
+            )
             if rng.random() < 0.85:
-                child = geographic_crossover(
-                    child, select_parent(population, evaluator, rng), terrain, rng
+                second = select_parent(
+                    population, evaluator, rng, operators.tournament_size
                 )
+                child = operators.crossover(child, second, terrain, rng)
             if rng.random() < 0.8:
-                child = mutate(child, terrain, rng)
+                child = mutate(
+                    child, terrain, rng, operations=operators.mutation_operations
+                )
             evaluator.evaluate(child)
             if algorithm == "MA" and rng.random() < settings.local_fraction:
                 child = improve_deployment_with_local_search(
@@ -174,7 +205,8 @@ def optimize(
                 )
             children.append(child)
         population = children
-        best = min(children, key=lambda child: evaluator.evaluate(child).cost)
+        # Report the best deployment seen even if survival discards it.
+        best = min([best, *children], key=lambda child: evaluator.evaluate(child).cost)
     completed = generation - int(len(population) < settings.population)
     if not possible:
         termination = "Infeasible terrain"
