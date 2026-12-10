@@ -202,26 +202,6 @@ export default function TerrainCanvas({
           ctx.fillText(String(i), left - 14, cy(i) + 3);
         }
       }
-      const axisRight = left + side + 8,
-        axisTop = top - 8,
-        xAxis = cy(0),
-        yAxis = cx(0);
-      ctx.strokeStyle = "#607a70";
-      ctx.fillStyle = "#435b51";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(yAxis, axisTop);
-      ctx.lineTo(yAxis, xAxis);
-      ctx.lineTo(axisRight, xAxis);
-      ctx.moveTo(axisRight - 4, xAxis - 3);
-      ctx.lineTo(axisRight, xAxis);
-      ctx.lineTo(axisRight - 4, xAxis + 3);
-      ctx.moveTo(yAxis - 3, axisTop + 4);
-      ctx.lineTo(yAxis, axisTop);
-      ctx.lineTo(yAxis + 3, axisTop + 4);
-      ctx.stroke();
-      ctx.fillText("X", axisRight + 8, xAxis + 3);
-      ctx.fillText("Y", yAxis - 9, axisTop + 3);
       const circle = (
         x: number,
         y: number,
