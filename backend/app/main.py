@@ -25,8 +25,11 @@ from .validation import validate
 from .exports import export
 
 
+PROTOCOL = 4
+
+
 class Run(Model):
-    protocol: Literal[2] = 2
+    protocol: Literal[4] = PROTOCOL
     environment: Environment
     mode: Literal["GA", "MA", "Comparison", "Benchmark"]
     settings: Settings = Field(default_factory=Settings)
@@ -47,7 +50,6 @@ class Job:
     state: DictProxy
 
 
-PROTOCOL = 2
 log = logging.getLogger("uvicorn.error")
 RUN_ERROR = (
     "The optimization could not be completed. Check the API console with the run ID."
@@ -76,6 +78,7 @@ def worker(key, request, state):
 
 
 def run_search(request, state):
+    """Run one method or a matched pair, and send progress to the browser."""
     def report(detail):
         if state.get("cancelled"):
             raise InterruptedError("Cancelled")
@@ -89,6 +92,7 @@ def run_search(request, state):
             ),
         )
     results = []
+    # Each method starts a fresh search with the same map, seed and settings.
     modes = ("GA", "MA") if request.mode == "Comparison" else (request.mode,)
     for index, algorithm in enumerate(modes):
 

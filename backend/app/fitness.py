@@ -1,3 +1,5 @@
+"""Build the radio graph and score each distinct sensor layout once."""
+
 from collections import deque
 from dataclasses import dataclass
 import numpy as np
@@ -8,6 +10,7 @@ DISCONNECTED_WEIGHT = 5
 
 
 def flood(start, remaining, neighbors):
+    """Find all allowed radios reachable from start, one hop at a time."""
     reached = {start}
     queue = deque([start])
     while queue:
@@ -26,9 +29,10 @@ class Score:
 
 
 class Terrain:
-    """Build geometry once per environment. Each bit represents one available monitoring site."""
+    """Store geometry shared by every candidate layout in one run."""
 
     def __init__(self, environment):
+        # Environment and candidate sites. The base is a radio, never a sensor site.
         self.env = environment
         self.points = environment.monitoring_points()
         if not self.points:
@@ -38,48 +42,62 @@ class Terrain:
         self.sites = environment.candidate_positions()
         self.base = len(self.sites)
         self.positions = self.sites + [environment.base]
+        # A site ID is the position of a coordinate in this stable list.
         self.index = {point: i for i, point in enumerate(self.sites)}
-        self.full = (1 << len(self.points)) - 1
+        self.full = (1 << len(self.points)) - 1  # All target bits are set.
         self.masks = []
         self.neighbors = []
+        self.build_masks_and_links()
+        self.parent = self.build_base_tree()
+
+    def build_masks_and_links(self):
+        """Precompute target masks and radio links so scoring can reuse them."""
         targets = np.asarray(self.points)
         nodes = np.asarray(self.positions)
-        for index, position in enumerate(self.positions):
-            if index != self.base:
-                hits = self.visible_indices(position, targets, environment.sensing)
+        for site, position in enumerate(self.positions):
+            if site != self.base:
+                hits = self.visible_indices(position, targets, self.env.sensing)
                 mask = np.zeros(len(targets), dtype=np.uint8)
                 mask[hits] = 1
-                self.masks.append(
-                    int.from_bytes(
-                        np.packbits(mask, bitorder="little").tobytes(), "little"
-                    )
-                )
-            neighbors = self.visible_indices(position, nodes, environment.communication)
-            self.neighbors.append(set(neighbors.tolist()) - {index})
+                # One bit per target lets coverage combine many sensors with OR.
+                packed = np.packbits(mask, bitorder="little")
+                self.masks.append(int.from_bytes(packed.tobytes(), "little"))
+            links = self.visible_indices(position, nodes, self.env.communication)
+            self.neighbors.append(set(links.tolist()) - {site})
+
+    def build_base_tree(self):
+        """Store one shortest-hop route to the base for each reachable site."""
         # Only the base component of the full candidate graph can supply relays.
-        self.parent = {}
+        parents = {}
         queue = deque([self.base])
         while queue:
             parent = queue.popleft()
             for site in sorted(self.neighbors[parent]):
-                if site != self.base and site not in self.parent:
-                    self.parent[site] = parent
+                if site != self.base and site not in parents:
+                    parents[site] = parent
                     queue.append(site)
+        return parents
 
     def visible_indices(self, position, targets, radius):
+        """Test range first, then check the remaining lines for obstacles."""
         delta = targets - position
-        near = np.flatnonzero(np.einsum("ij,ij->i", delta, delta) <= radius**2)
+        # Squared Euclidean distance gives the same range test without square roots.
+        squared_distances = np.einsum("ij,ij->i", delta, delta)
+        near = np.flatnonzero(squared_distances <= radius**2)
         if len(near) and self.env.obstacles:
             near = near[visible_endpoints(position, targets[near], self.env.obstacles)]
         return near
 
+    # Coverage and connectivity for one encoded layout.
     def covered(self, deployment):
+        """Combine the targets seen by all active sensors."""
         mask = 0
         for site in deployment:
             mask |= self.masks[site]
         return mask
 
     def components(self, deployment):
+        """Separate connected sensors from groups with no route to the base."""
         remaining = set(deployment)
         connected = flood(self.base, remaining, self.neighbors)
         islands = []
@@ -97,16 +115,31 @@ class Evaluator:
         self.terrain = terrain
         self.cache = {}
         self.budget = budget
+        self.best_costs = []
 
     def evaluate(self, deployment):
-        if deployment not in self.cache:
-            if len(self.cache) >= self.budget:
-                raise ValueError("Evaluation budget exhausted")
-            terrain = self.terrain
-            holes = len(terrain.points) - terrain.covered(deployment).bit_count()
-            reachable = flood(terrain.base, set(deployment), terrain.neighbors)
-            disconnected = len(deployment) + 1 - len(reachable)
-            violations = HOLE_WEIGHT * holes + DISCONNECTED_WEIGHT * disconnected
-            cost = violations * (len(terrain.sites) + 1) + len(deployment)
-            self.cache[deployment] = Score(cost, holes, disconnected)
-        return self.cache[deployment]
+        """Return a score. Only the first score for a layout uses the budget."""
+        cached = self.cache.get(deployment)
+        if cached is not None:
+            return cached
+        if len(self.cache) >= self.budget:
+            raise ValueError("Evaluation budget exhausted")
+
+        terrain = self.terrain
+        # Coverage and connectivity are separate requirements.
+        covered_count = terrain.covered(deployment).bit_count()
+        holes = len(terrain.points) - covered_count
+        reached = flood(terrain.base, set(deployment), terrain.neighbors)
+        connected_sensors = len(reached) - 1  # Exclude the base.
+        disconnected = len(deployment) - connected_sensors
+
+        # Fitness function: even one violation costs more than a full legal layout.
+        violations = HOLE_WEIGHT * holes + DISCONNECTED_WEIGHT * disconnected
+        cost = violations * (len(terrain.sites) + 1) + len(deployment)
+        score = Score(cost, holes, disconnected)
+        self.cache[deployment] = score
+
+        # Performance history records the best cost after each new score.
+        best = min(self.best_costs[-1], cost) if self.best_costs else cost
+        self.best_costs.append(best)
+        return score

@@ -1,4 +1,8 @@
-"""Cell (x, y) is centred on the integer pair. Rectangles occupy whole cells."""
+"""Cartesian cell centers increase right and up from (0, 0).
+
+Each rectangle starts at its lower-left cell and occupies whole cells in
+positive X and Y. Canvas pixel conversion belongs to the frontend.
+"""
 
 import hashlib
 import random
@@ -123,7 +127,10 @@ class Environment(Model):
         )
         return hashlib.sha256(data.encode()).hexdigest()[:16]
 
+    # Environment and candidate sites
+
     def lattice(self):
+        """List unblocked sample cells in Y-then-X order, starting at the origin."""
         return [
             (x, y)
             for y in range(0, self.size, self.spacing)
@@ -139,11 +146,13 @@ class Environment(Model):
         )
 
     def candidate_positions(self):
+        """Reserve the station footprint while keeping the same stable site order."""
         station = self.base_footprint
         return [p for p in self.lattice() if not station.contains(p)]
 
 
 def generate(environment, count, append=False):
+    """Place seeded rectangles without covering the base or saved targets."""
     if not 0 <= count <= environment.obstacle_limit:
         raise ValueError("Requested count exceeds the grid limit.")
     if append and count - len(environment.obstacles) > environment.additional_capacity:

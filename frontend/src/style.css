@@ -829,3 +829,49 @@ html {
 button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 1px #4788b3;
 }
+
+.genetic-operators > .two {
+  margin-block: 6px 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.config:has(.genetic-operators[open]) {
+  overflow: visible;
+}
+.operator-picker {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.operator-picker input {
+  width: 100%;
+  min-width: 0;
+}
+.operator-picker ul {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(240px, 80vw);
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+  box-shadow: 0 4px 14px #172e2126;
+}
+.operator-picker li {
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.operator-picker li[aria-selected="true"] {
+  font-weight: 700;
+}
+.operator-picker li.highlight,
+.operator-picker li:hover {
+  background: #e9f3ed;
+}

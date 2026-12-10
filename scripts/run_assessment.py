@@ -55,6 +55,7 @@ def exercise(page):
             ("Population", 18),
             ("Generations", 40),
             ("Local fraction", 0.45),
+            ("Local Search Budget Fraction", 0.30),
         ]:
             number(label, value)
         with page.expect_response(
@@ -69,7 +70,12 @@ def exercise(page):
         response = page.request.get(job_url).json()
         assert response["state"] == "complete"
         results = response["result"]
+        assert len({r["initial_population_id"] for r in results}) == 1
+        assert results[1]["local"]["budget"] == 180
+        assert results[1]["local"]["evaluations"] <= 180
         button("Results").click()
+        for label in ("Convergence by evaluation", "GA performance by generation", "MA performance by generation"):
+            expect(page.get_by_role("heading", name=label, exact=True)).to_be_visible()
         for label, key in [
             ("Active sensors", "count"),
             ("Unique fitness evaluations", "evaluations"),

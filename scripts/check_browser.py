@@ -40,7 +40,19 @@ def check(page, folder):
         scale = min((box["width"] - 68) / size, (box["height"] - 44) / size)
         return (
             box["x"] + (box["width"] - scale * size) / 2 + 4 + x * scale,
-            box["y"] + (box["height"] - scale * size) / 2 - 3 + y * scale,
+            box["y"] + (box["height"] - scale * size) / 2 - 3 + (size - y) * scale,
+        )
+
+    def pixel(x, y):
+        return page.locator("canvas").evaluate(
+            """(canvas, [x, y]) => {
+                const box = canvas.getBoundingClientRect();
+                return [...canvas.getContext("2d").getImageData(
+                    Math.round((x - box.left) * canvas.width / box.width),
+                    Math.round((y - box.top) * canvas.height / box.height), 1, 1,
+                ).data];
+            }""",
+            grid(x, y),
         )
 
     def drag(start, end):
@@ -68,10 +80,10 @@ def check(page, folder):
 
     def cursors(x, y, w, h):
         for dx, dy, cursor in [
-            (0, 0, "nwse"),
-            (1, 1, "nwse"),
-            (1, 0, "nesw"),
-            (0, 1, "nesw"),
+            (0, 0, "nesw"),
+            (1, 1, "nesw"),
+            (1, 0, "nwse"),
+            (0, 1, "nwse"),
             (0, 0.5, "ew"),
             (1, 0.5, "ew"),
             (0.5, 0, "ns"),
@@ -125,6 +137,17 @@ def check(page, folder):
     load(env)
     button("Manual").click()
     page.locator("canvas").scroll_into_view_if_needed()
+    for y in (0, 19):
+        page.mouse.move(*grid(0.5, y + 0.5))
+        expect(page.locator(".map-foot output")).to_have_text(f"0, {y}")
+    assert pixel(2.5, 2.5)[0] < 200  # Low-Y obstacle is near the bottom.
+    assert pixel(2.5, 17.5) == [251, 253, 251, 255]
+    assert pixel(12.5, 12.5) == [104, 70, 139, 255]
+    assert pixel(12.5, 7.5) == [251, 253, 251, 255]
+    assert snapshot() == env
+    evidence.append(
+        "Y increased upward in the cursor and on the map. Obstacle and station pixels matched their saved coordinates."
+    )
     drag((12.2, 12.7), (12.2, 2.7))
     assert snapshot()["base"] == [12, 2]
     drag((12.2, 2.7), (-1, 2.7))
@@ -284,6 +307,12 @@ def check(page, folder):
         "GA, MA and paired comparison completed. Both results passed independent validation. Algorithm switching and layer toggle worked."
     )
     button("Results").click()
+    for title in (
+        "Convergence by evaluation",
+        "GA performance by generation",
+        "MA performance by generation",
+    ):
+        expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
     for extension, filename in (
         ("csv", "Comparison_Results.csv"),
         ("png", "Comparison_Table.png"),
@@ -341,12 +370,20 @@ def check(page, folder):
     assert snapshot()["manual_points"] == saved["manual_points"]
     load(saved)
     submitted = []
+    layout = []
 
     def track(req):
         if req.url.endswith("/api/jobs") and req.method == "POST":
             submitted.append(req.url)
 
+    def capture_result(response):
+        if response.request.method == "GET" and "/api/jobs/" in response.url:
+            data = response.json()
+            if data.get("state") == "complete" and not layout:
+                layout.extend(data["result"])
+
     page.on("request", track)
+    page.on("response", capture_result)
     with page.expect_response(
         lambda r: r.url.endswith("/api/jobs") and r.request.method == "POST"
     ):
@@ -357,7 +394,11 @@ def check(page, folder):
     expect(page.get_by_text("GA · PASS", exact=True)).to_be_visible()
     assert len(submitted) == 1
     page.remove_listener("request", track)
+    page.remove_listener("response", capture_result)
     canvas.scroll_into_view_if_needed()
+    x, y = layout[0]["positions"][0]
+    assert pixel(x + 0.5, y + 0.5) == [23, 120, 102, 255]
+    assert pixel(5.5, 11.5) == [23, 168, 186, 255]
 
     def canvas_state():
         return canvas.evaluate("""c => [c.width,c.height,c.toDataURL(),
@@ -375,7 +416,57 @@ def check(page, folder):
     button("Automatic monitoring points").click()
     expect(button("Validate Solution")).to_be_disabled()
     evidence.append(
-        "Manual targets survived edits, undo, mode switches and JSON reload. Both methods covered 2/2 targets. Hover preserved canvas pixels and status position."
+        "Manual targets survived edits, undo, mode switches and JSON reload. Both methods covered 2/2 targets. Sensor and target pixels matched their coordinates. Hover preserved canvas pixels and status position."
+    )
+
+    # Exercise the shared alternatives and inspect both methods' measured work.
+    page.get_by_text("Genetic Operators", exact=True).click()
+    for label, query, option in (
+        ("Parent Selection", "wheel", "Roulette Wheel Selection"),
+        ("Crossover", "two", "Two-point Crossover"),
+        ("Mutation", "move sensor", "Move Sensor"),
+        ("Survivor Selection", "age", "Age-based Selection"),
+    ):
+        field = page.get_by_role("combobox", name=label, exact=True)
+        field.fill(query)
+        expect(page.get_by_role("option", name=option, exact=True)).to_be_visible()
+        field.press("Enter")
+        expect(field).to_have_value(option)
+    page.get_by_label("Enable Elitism", exact=True).uncheck()
+    expect(page.get_by_label("Elite Count", exact=True)).to_be_disabled()
+    for label, value in (("Population", "6"), ("Local Search Budget Fraction", "0.10")):
+        field = page.get_by_label(label, exact=True)
+        field.fill(value)
+        field.press("Enter")
+    with page.expect_response(
+        lambda r: r.url.endswith("/api/jobs") and r.request.method == "POST"
+    ) as run:
+        button("Run comparison").click()
+    expect(button("Validate Solution")).to_be_enabled(timeout=20000)
+    results = page.request.get(run.value.url + "/" + run.value.json()["id"]).json()["result"]
+    ga, ma = results
+    expected = {
+        "population": 6,
+        "local_budget_fraction": 0.10,
+        "parent_selection": "roulette",
+        "crossover": "two_point",
+        "mutation": "move",
+        "survivor_selection": "age",
+        "elitism": False,
+    }
+    assert ga["settings"] == ma["settings"]
+    assert {key: ga["settings"][key] for key in expected} == expected
+    assert ga["initial_population_id"] == ma["initial_population_id"]
+    assert ma["local"]["evaluations"] <= ma["local"]["budget"] == 60
+    assert all(len(r["evaluation_history"]) == r["evaluations"] for r in results)
+    button("Reset to Defaults").click()
+    expect(page.get_by_role("combobox",name="Parent Selection")).to_have_value("Tournament Selection")
+    expect(page.get_by_role("combobox",name="Survivor Selection")).to_have_value("Generational Replacement")
+    expect(page.get_by_label("Enable Elitism",exact=True)).to_be_checked()
+    expect(page.get_by_label("Elite Count",exact=True)).to_have_value("2")
+    expect(page.get_by_label("Population",exact=True)).to_have_value("6")
+    evidence.append(
+        "The GUI ran the shared operator alternatives with the same initial population. MA respected the 60-score local cap and reset restored the operator defaults. Results showed the evaluation chart and both generation charts."
     )
 
     # Simulate a worker failure in the browser transport; the real worker states
@@ -414,7 +505,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with TemporaryDirectory() as folder, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium)
-        page = browser.new_page(viewport={"width": 1440, "height": 1050})
+        page = browser.new_page(viewport={"width": 1440, "height": 1200})
         evidence = check(page, Path(folder))
         browser.close()
     print("\n".join(evidence))

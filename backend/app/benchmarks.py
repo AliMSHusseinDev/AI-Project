@@ -52,8 +52,11 @@ def benchmark(trials=10, progress=lambda *args: None):
                         "generations",
                         "termination",
                         "initial_count",
+                        "initial_evaluations",
+                        "initial_population_id",
                         "cost",
                         "history",
+                        "evaluation_history",
                         "local",
                         "positions",
                     )
@@ -106,6 +109,6 @@ if __name__ == "__main__":
         json.dumps(data, separators=(",", ":")), encoding="utf8"
     )
     with (args.out / "summary.csv").open("w", newline="", encoding="utf8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=data["summary"][0])
+        writer = csv.DictWriter(stream, fieldnames=data["summary"][0], lineterminator="\n")
         writer.writeheader()
         writer.writerows(data["summary"])

@@ -20,7 +20,7 @@ questions = [
     "Compare with 4. Test a larger area with more obstacles and the same two radii.",
 ]
 assert len(runs) == len(specs) and len(browser) >= 5
-settings = dict(seed=7, population=18, generations=40, budget=600, local_fraction=0.45)
+settings = runs[0]["results"][0]["settings"]
 inputs = [["No.", "Grid side", "Obstacle count", "Base X, Y", "What to examine"]]
 metrics = [
     [
@@ -86,12 +86,13 @@ body = [
             ["Site spacing", "2", "Environment seed", "42"],
             ["Algorithm seed", "7", "Population", "18"],
             ["Generations", "40", "Evaluation budget", "600"],
-            ["Run mode", "Comparison", "Local fraction", "0.45"],
+            ["Run mode", "Comparison", "Local fraction", settings["local_fraction"]],
+            ["Genetic operators", "Defaults", "MA local budget", f"{settings['local_budget_fraction']:.2f}"],
         ],
         [125, 74, 155, 136],
     ),
     p(
-        "For each row, enter Grid size and Base station X and Y. Confirm numeric fields with Enter. Set the common values and the row's Obstacle count. Click Generate obstacles once and check that Seed is 42. Repeated clicks on a nonempty generated map choose a new seed. Record the available monitoring points and blocked area."
+        "For each row, enter Grid size and Base station X and Y. The lower-left cell is (0, 0). X increases right and Y increases up. Confirm numeric fields with Enter. Set the common values and the row's Obstacle count. Click Generate obstacles once and check that Seed is 42. Repeated clicks on a nonempty generated map choose a new seed. Record the available monitoring points and blocked area."
     ),
     table(inputs, [32, 55, 72, 65, 266]),
     p(
@@ -106,7 +107,7 @@ body = [
         "Connectivity (%) = 100 × sensors reachable from the station / active sensors. Eight reachable sensors out of eight gives 100%. A zero-sensor result reports zero connectivity. Radios need both range and a clear path on every hop."
     ),
     p(
-        "One fitness evaluation is one new score for a unique set of sensor sites. A cached score is free. MA charges its local trials to its own budget of 600. A partial last generation can spend scores without counting as a completed generation."
+        "A first score for a sensor set counts once, including initialization and local search. Cache hits are free. Both methods get the same start and limits. A local budget fraction of 0.30 allows up to 180 of 600 scores for MA. A partial round spends scores but does not count as a full generation."
     ),
     p(
         "For two feasible results, sensor reduction (%) = 100 × (GA sensors - MA sensors) / GA sensors. Positive means MA used fewer. Zero means a tie. Negative means GA used fewer. Time is elapsed seconds for geometry setup, search and final audit. A later button audit is separate."
@@ -114,7 +115,7 @@ body = [
     h("4   Actual browser results"),
     table(metrics, [27, 47, 46, 59, 61, 61, 49, 63, 47]),
     p(
-        "All five GA runs stopped at the generation limit. Each MA run reached its evaluation budget. Equal caps allow different amounts of work. Timing can change on another computer."
+        "A run can stop at its round limit or its score cap. Local search and cache hits change how many new scores a round uses. Timing depends on the machine."
     ),
     h("Reading the five pairs"),
 ]
@@ -122,7 +123,7 @@ for index, entry in enumerate(runs):
     ga, ma = entry["results"]
     blocked = sum(r["w"] * r["h"] for r in entry["environment"]["obstacles"])
     reduction = (
-        f"Sensor reduction {100 * (ga['count'] - ma['count']) / ga['count']:.1f}%."
+        f"Sensor reduction {100 * (ga['count'] - ma['count']) / ga['count']:.1f}%. MA used {ma['local']['evaluations']} local scores."
         if all(a["passed"] for a in entry["validation"])
         else "A failed audit prevents a feasible count comparison."
     )
@@ -145,13 +146,13 @@ body += [
     *[p(line, "small") for line in browser],
     h("6   What the comparisons show"),
     p(
-        "In experiments 1 and 2, the two small obstacles missed the sampled sites. The available count stayed at 100. Both algorithms still found routes and used the same counts as on the clear map. In experiment 3, doubling the grid side gave four times as many sites before blocking."
+        "In experiments 1 and 2, the two small obstacles missed the sampled sites. The available count stayed at 100. Both algorithms still found routes. See the table for each sensor count. In experiment 3, doubling the grid side gave four times as many sites before blocking."
     ),
     p(
         "On the 40 by 40 map, eight blocks reduced the number of monitored sites from 400 to 384. Both methods nevertheless used more sensors than on the open map. The largest map needed the most sensors and took longest for each method. Every audit passed for the defined monitoring grid."
     ),
     p(
-        "MA used fewer sensors in the two small cases. GA used fewer in the other three at these settings. Obstacles can remove targets and also cut sight lines. The five cases change shape, area and layout together. The results describe these searches and do not establish a global minimum."
+        "See the paired counts for the effect on deployed sensors. Obstacles can remove targets and also cut sight lines. The five cases change shape, area and layout together. The results describe these searches and do not establish a global minimum."
     ),
     h("Reproduce the evidence"),
     p(

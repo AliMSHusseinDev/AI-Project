@@ -15,25 +15,55 @@ from scripts.compare_operators import CASES as OPERATOR_CASES, SEEDS, SETTINGS, 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_accounting(record):
+    total = record["evaluations"]
+    local = record["local"]["evaluations"]
+    history = record["history"]
+    costs = record["evaluation_history"]
+    assert 0 < record["initial_evaluations"] == history[0]["evaluations"] <= total
+    assert total == len(costs) == history[-1]["evaluations"] <= record["settings"]["budget"]
+    assert costs[-1] == history[-1]["cost"] == record["cost"]
+    assert all(a >= b for a, b in zip(costs, costs[1:]))
+    assert all(costs[h["evaluations"] - 1] == h["cost"] for h in history)
+    assert record["generations"] == history[-1]["generation"] - int(history[-1]["partial"])
+    config = Settings.model_validate(record["settings"])
+    expected_cap = config.local_evaluation_limit if record["algorithm"] == "MA" else 0
+    assert local <= record["local"]["budget"] == expected_cap
+    assert record["local"]["share"] == local / total
+    if record["termination"] == "Evaluation budget":
+        assert total == config.budget
+    elif record["termination"] == "Generation limit":
+        assert record["generations"] == config.generations
+
+
+
+def check_pairs(records, key):
+    seen = {}
+    for record in records:
+        shared = (record["environment_id"], record["settings"], record["initial_population_id"],
+                  record["initial_evaluations"], record["history"][0])
+        assert seen.setdefault(key(record), shared) == shared
+
+
 def check_operator_trials(evidence):
     rows = json.loads((evidence / "operator_trials.json").read_text())["records"]
     index = {
         (r["case"], r["seed"], r["algorithm"], r["variant"]): r for r in rows
     }
     expected = 0
+    check_pairs(rows, lambda r: (r["case"], r["seed"], r["variant"]))
     for name in OPERATOR_CASES:
         env = scenario(name)
         for seed in SEEDS:
             settings = SETTINGS.model_copy(update={"seed": seed})
             for method in ("GA", "MA"):
-                for variant, config, _ in configurations(method, settings):
+                for category, variant, config in configurations(method, settings):
                     record = index[name, seed, method, variant]
                     assert record["environment_id"] == env.identifier()
                     assert record["settings"] == config.model_dump()
-                    assert record["evaluations"] == config.budget
-                    assert record["history"][-1]["cost"] == record["cost"]
-                    claimed_feasible = record | {"holes": [], "unreachable": [], "feasible": True}
-                    assert validate(env, claimed_feasible)["passed"]
+                    assert record["category"] == category
+                    check_accounting(record)
+                    assert validate(env, record) == record["audit"]
                     expected += 1
     assert expected == len(index) == len(rows)
     return expected
@@ -51,6 +81,7 @@ def check(replay=False):
         for method in ("GA", "MA")
         for seed in range(100, 110)
     }
+    check_pairs(records, lambda r: (r["case"], r["seed"]))
     for name in CASES:
         env = scenario(name)
         assert env == Environment.model_validate_json(
@@ -59,7 +90,7 @@ def check(replay=False):
         for record in (r for r in records if r["case"] == name):
             assert record["environment_id"] == env.identifier()
             assert record["evaluations"] == record["history"][-1]["evaluations"] == 100
-            assert record["cost"] == record["history"][-1]["cost"]
+            check_accounting(record)
             # The submitted benchmark reports all runs feasible. Rebuild that claim.
             audited = validate(env, record | {"holes": [], "unreachable": []})
             assert audited["passed"] and record["passed"] and record["feasible"]
@@ -69,6 +100,8 @@ def check(replay=False):
                 )
                 for key in (
                     "positions",
+                    "evaluation_history",
+                    "initial_population_id",
                     "history",
                     "count",
                     "coverage",
@@ -89,19 +122,22 @@ def check(replay=False):
             Environment(size=size, base=(size // 2, size // 2), seed=42), count
         )
         assert entry["environment"] == env.model_dump(mode="json")
+        check_pairs(entry["results"], lambda r: r["seed"])
         for result, audit in zip(entry["results"], entry["validation"], strict=True):
             assert validate(env, result) == audit == result["audit"]
             assert (
                 audit["passed"]
                 and result["settings"] == Settings(budget=600).model_dump()
             )
-            assert result["evaluations"] <= 600
+            check_accounting(result)
             if replay:
                 replayed = optimize(
                     env, Settings(**result["settings"]), result["algorithm"]
                 )
                 for key in (
                     "positions",
+                    "evaluation_history",
+                    "initial_population_id",
                     "history",
                     "generations",
                     "evaluations",

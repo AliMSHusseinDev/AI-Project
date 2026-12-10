@@ -70,7 +70,7 @@ export default function TerrainCanvas({
   onCursor,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null),
-    transform = useRef({ left: 0, top: 0, scale: 1 });
+    transform = useRef({ left: 0, bottom: 0, scale: 1 });
   const hover = useRef<number[] | null>(null),
     drag = useRef<Drag | null>(null);
   const pointerClient = useRef<Point | null>(null);
@@ -172,10 +172,14 @@ export default function TerrainCanvas({
       const scale = Math.min((width - 68) / env.size, (height - 44) / env.size);
       const side = scale * env.size,
         left = (width - side) / 2 + 4,
-        top = (height - side) / 2 - 3;
-      transform.current = { left, top, scale };
-      const cx = (x: number) => left + (x + 0.5) * scale,
-        cy = (y: number) => top + (y + 0.5) * scale;
+        top = (height - side) / 2 - 3,
+        bottom = top + side;
+      transform.current = { left, bottom, scale };
+      // Editor geometry uses cell edges. Model coordinates label cell centers.
+      const edgeX = (x: number) => left + x * scale,
+        edgeY = (y: number) => bottom - y * scale,
+        cx = (x: number) => edgeX(x + 0.5),
+        cy = (y: number) => edgeY(y + 0.5);
       ctx.fillStyle = "#fbfdfb";
       ctx.fillRect(left, top, side, side);
       ctx.font = '10px "DM Sans", sans-serif';
@@ -184,20 +188,40 @@ export default function TerrainCanvas({
         ctx.strokeStyle = i % 5 === 0 ? "#bfd2c8" : "#e0e9e2";
         ctx.lineWidth = i % 5 === 0 ? 0.9 : 0.65;
         ctx.beginPath();
-        ctx.moveTo(left + i * scale, top);
-        ctx.lineTo(left + i * scale, top + side);
-        ctx.moveTo(left, top + i * scale);
-        ctx.lineTo(left + side, top + i * scale);
+        ctx.moveTo(edgeX(i), top);
+        ctx.lineTo(edgeX(i), bottom);
+        ctx.moveTo(left, edgeY(i));
+        ctx.lineTo(left + side, edgeY(i));
         ctx.stroke();
         if (
           i % Math.max(5, Math.ceil(env.size / 10 / 5) * 5) === 0 &&
           i < env.size
         ) {
           ctx.fillStyle = "#73877e";
-          ctx.fillText(String(i), cx(i), top + side + 15);
+          ctx.fillText(String(i), cx(i), bottom + 15);
           ctx.fillText(String(i), left - 14, cy(i) + 3);
         }
       }
+      const axisRight = left + side + 8,
+        axisTop = top - 8,
+        xAxis = cy(0),
+        yAxis = cx(0);
+      ctx.strokeStyle = "#607a70";
+      ctx.fillStyle = "#435b51";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(yAxis, axisTop);
+      ctx.lineTo(yAxis, xAxis);
+      ctx.lineTo(axisRight, xAxis);
+      ctx.moveTo(axisRight - 4, xAxis - 3);
+      ctx.lineTo(axisRight, xAxis);
+      ctx.lineTo(axisRight - 4, xAxis + 3);
+      ctx.moveTo(yAxis - 3, axisTop + 4);
+      ctx.lineTo(yAxis, axisTop);
+      ctx.lineTo(yAxis + 3, axisTop + 4);
+      ctx.stroke();
+      ctx.fillText("X", axisRight + 8, xAxis + 3);
+      ctx.fillText("Y", yAxis - 9, axisTop + 3);
       const circle = (
         x: number,
         y: number,
@@ -264,8 +288,8 @@ export default function TerrainCanvas({
       }
       for (const stored of env.obstacles) {
         const r = preview?.id === stored.id ? preview : stored;
-        const x = left + r.x * scale,
-          y = top + r.y * scale,
+        const x = edgeX(r.x),
+          y = edgeY(r.y + r.h),
           w = r.w * scale,
           h = r.h * scale;
         ctx.fillStyle = "#869991";
@@ -289,13 +313,15 @@ export default function TerrainCanvas({
         if (resize && manual && selected === r.id)
           for (const [dx, dy] of handles) {
             ctx.fillStyle = "#fff";
-            ctx.fillRect(x + dx * w - 3, y + dy * h - 3, 6, 6);
-            ctx.strokeRect(x + dx * w - 3, y + dy * h - 3, 6, 6);
+            const px = edgeX(r.x + dx * r.w),
+              py = edgeY(r.y + dy * r.h);
+            ctx.fillRect(px - 3, py - 3, 6, 6);
+            ctx.strokeRect(px - 3, py - 3, 6, 6);
           }
       }
       const station = preview?.id === BASE_ID ? preview : baseRect(env);
-      const sx = left + station.x * scale,
-        sy = top + station.y * scale,
+      const sx = edgeX(station.x),
+        sy = edgeY(station.y + station.h),
         sw = station.w * scale;
       ctx.fillStyle = "#795ab840";
       ctx.fillRect(sx, sy, sw, sw);
@@ -312,8 +338,10 @@ export default function TerrainCanvas({
       if (resize && selected === BASE_ID)
         for (const [dx, dy] of handles) {
           ctx.fillStyle = "white";
-          ctx.fillRect(sx + dx * sw - 3, sy + dy * sw - 3, 6, 6);
-          ctx.strokeRect(sx + dx * sw - 3, sy + dy * sw - 3, 6, 6);
+          const px = edgeX(station.x + dx * station.w),
+            py = edgeY(station.y + dy * station.h);
+          ctx.fillRect(px - 3, py - 3, 6, 6);
+          ctx.strokeRect(px - 3, py - 3, 6, 6);
         }
       if (env.monitoring_mode === "manual") {
         const missing = new Set(result?.holes.map((p) => p.join(",")));
@@ -362,7 +390,7 @@ export default function TerrainCanvas({
       t = transform.current;
     return [
       (clientX - box.left - t.left) / t.scale,
-      (clientY - box.top - t.top) / t.scale,
+      (t.bottom - (clientY - box.top)) / t.scale,
     ];
   }
   function cell(p: number[]): Point | null {
@@ -432,7 +460,7 @@ export default function TerrainCanvas({
             ? "ns-resize"
             : handle[1] === -1
               ? "ew-resize"
-              : handle[0] === handle[1]
+              : handle[0] !== handle[1]
                 ? "nwse-resize"
                 : "nesw-resize";
       else if (
@@ -497,14 +525,10 @@ export default function TerrainCanvas({
     pointerClient.current = [event.clientX, event.clientY];
     cursorAt(p);
     hover.current = p;
-    onCursor(
-      p.every((v) => v >= 0 && v < env.size)
-        ? p.map(Math.floor).join(", ")
-        : "—",
-    );
+    const target = cell(p);
+    onCursor(target ? target.join(", ") : "—");
     const pd = pointDrag.current;
     if (pd && pd.pointer === event.pointerId) {
-      const target = cell(p);
       if (
         target &&
         validPoint(target, pd.index) &&
@@ -625,7 +649,7 @@ export default function TerrainCanvas({
   return (
     <div className="map-surface">
       <canvas
-        aria-label="Interactive terrain grid"
+        aria-label="Interactive terrain grid. X increases right and Y increases up."
         tabIndex={0}
         ref={canvas}
         onPointerDown={down}

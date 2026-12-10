@@ -1,3 +1,4 @@
+import type { OptimizationSettings } from "./GeneticOperators";
 export type Point = [number, number];
 export type Rect = { id: string; x: number; y: number; w: number; h: number };
 export type Env = {
@@ -41,10 +42,13 @@ export type Result = {
   seconds: number;
   cost: number;
   evaluations: number;
+  evaluation_history: number[];
+  initial_evaluations: number;
+  settings: OptimizationSettings;
   generations: number;
   termination: string;
-  history: { generation: number; evaluations: number; cost: number }[];
-  local: { attempts: number; improvements: number; evaluations: number };
+  history: { generation: number; evaluations: number; cost: number; partial: boolean }[];
+  local: { attempts: number; improvements: number; evaluations: number; budget: number; share: number };
 };
 export type Limits = {
   area_per_obstacle: number;

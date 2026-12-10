@@ -3,7 +3,11 @@ import numpy as np
 
 
 def visible_endpoints(origin, endpoints, obstacles):
-    """Slab clipping. Equal entry and exit times mean a blocked corner touch."""
+    """Test a batch of lines against rectangular walls.
+
+    Think of t=0 as the starting point and t=1 as the end. Each wall narrows
+    the part of the line that can lie inside it. Touching counts as blocked.
+    """
     visible = np.ones(len(endpoints), dtype=bool)
     delta = endpoints - origin
     for rect in obstacles:
@@ -13,11 +17,13 @@ def visible_endpoints(origin, endpoints, obstacles):
             np.minimum(endpoints.min(axis=0), origin) > high
         ):
             continue
+        # Start with the entire line, then narrow it on both axes.
         enter = np.zeros(len(endpoints))
         leave = np.ones(len(endpoints))
         for axis in (0, 1):
             step = delta[:, axis]
             parallel = step == 0
+            # Avoid dividing by zero for lines parallel to this axis.
             divisor = np.where(parallel, 1, step)
             first = (low[axis] - origin[axis]) / divisor
             last = (high[axis] - origin[axis]) / divisor
@@ -31,6 +37,7 @@ def visible_endpoints(origin, endpoints, obstacles):
             leave = np.minimum(
                 leave, np.where(parallel, np.inf, np.maximum(first, last))
             )
+        # A line with entry after exit never touches the box.
         visible &= enter > leave
     return visible
 

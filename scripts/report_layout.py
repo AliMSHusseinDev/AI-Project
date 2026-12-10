@@ -174,17 +174,17 @@ def flow(memetic):
         ("Build target masks and radio links. Seed population.", "box"),
         ("Reuse cached scores. Record the best.", "box"),
         ("Budget or stop?", "diamond"),
-        ("Keep two elites. Pick parents by tournament.", "box"),
-        ("Cross by region. Mutate sites. Score the child.", "box"),
+        ("Keep selected elites. Pick parents by the chosen rule.", "box"),
+        ("Apply the chosen crossover and mutation. Score.", "box"),
     ]
     if memetic:
         steps += [
             (
-                "On selected children, find holes and islands.\nTry short moves or remove a spare sensor.",
+                "Refine selected children within the local cap.\nTry short moves or remove a spare sensor.",
                 "process",
             ),
             (
-                "Score neighbors. Keep only a lower cost.\nStop after two rounds or at the budget.",
+                "Use the first lower score. Skip duplicate neighbors.\nAt most two rounds and four new scores per child.",
                 "process",
             ),
         ]
@@ -277,7 +277,7 @@ def use_cases():
 
 def architecture():
     d = Drawing(WIDTH, 265)
-    box(d, 85, 235, 140, 32, "Environment / Results")
+    box(d, 85, 235, 140, 36, "Environment / Results\nCartesian map in browser")
     box(d, 270, 235, 110, 32, "Verified API jobs")
     arrow(d, [(156, 235), (214, 235)], (185, 242, "requests"))
     box(d, 420, 235, 111, 32, "CSV / PDF / PNG")
@@ -298,8 +298,8 @@ def architecture():
 def convergence(records):
     sample = [r for r in records if r["case"] == "scale40" and r["seed"] == 100]
     d = Drawing(WIDTH, 175)
-    low = min(h["cost"] for r in sample for h in r["history"]) - 1
-    high = max(h["cost"] for r in sample for h in r["history"]) + 1
+    low = min(min(r["evaluation_history"]) for r in sample) - 1
+    high = max(max(r["evaluation_history"]) for r in sample) + 1
     x = lambda n: 50 + n * 4
     y = lambda v: 32 + 112 * (v - low) / (high - low)
     for v in (low, (high + low) // 2, high):
@@ -310,7 +310,11 @@ def convergence(records):
     label(d, 244, 4, "Unique fitness evaluations")
     for r in sample:
         dash = None if r["algorithm"] == "GA" else [4, 2]
-        points = r["history"]
+        points = [
+            {"evaluations": i, "cost": cost}
+            for i, cost in enumerate(r["evaluation_history"], 1)
+            if i in (1, len(r["evaluation_history"])) or cost < r["evaluation_history"][i - 2]
+        ]
         for first, last in zip(points, points[1:]):
             d.add(
                 Line(

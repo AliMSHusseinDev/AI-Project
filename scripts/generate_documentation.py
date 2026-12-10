@@ -47,7 +47,7 @@ def paired_results():
         results_table(DATA["summary"]),
         h("Convergence on scale40, seed 100"),
         convergence(DATA["records"]),
-        p("The seed already gives a feasible layout here. Each drop removes sensors while preserving coverage and connectivity. At this budget GA had a lower mean count on all five terrains. MA used part of its score budget on local moves. The browser experiments use a separate cap of 600. The results describe these terrains and budgets."),
+        p("The seed already gives a feasible layout here. Each drop removes sensors while preserving coverage and connectivity. See each pair of means for the measured difference. MA spent part of its score budget on local moves. The browser experiments use a separate cap of 600. The results describe these terrains and budgets."),
     ]
 
 
@@ -117,7 +117,7 @@ def main():
             ),
             h("Run and inspect"),
             p(
-                "Set population, generations, evaluation budget and algorithm seed. MA and Comparison also show Local fraction. Select the method and run it. The four cards show count, coverage, reachable sensors and time. In a comparison, switch the map between methods. Blue circles show radio range. Red circles show sensing range. Links show actual clear paths. Layers only change the drawing."
+                "Set population, generations, evaluation budget and algorithm seed. MA and Comparison also show Local Fraction and Local Search Budget Fraction. Genetic operators exposes the shared choices. Select the method and run it. The four cards show count, coverage, reachable sensors and time. In a comparison, switch the map between methods. Blue circles show radio range. Red circles show sensing range. Links show actual clear paths. Layers only change the drawing."
             ),
             p(
                 "Validate Solution rechecks the current layouts. It checks coverage of the active target set, routes, legal sensor positions and valid terrain. Edits clear old results. Save environment stores a JSON layout. Load checks it before use."
@@ -208,7 +208,7 @@ def main():
             ),
             h("Coordinate rules"),
             p(
-                "Rows grow down from zero. Columns grow right. Automatic monitoring sites and candidate sensor locations are multiples of the spacing. Manual targets can be any free cell center. Only obstacle-free sites need coverage. The station footprint also excludes sensor placement. Its side is 1 + 2 times base_margin. Older files default to one cell. The scenario files use spacing 2, sensing radius 5.5 and radio radius 8."
+                "The lower-left cell is (0, 0). X grows right and Y grows up. Both run from 0 to grid size minus 1. An obstacle starts at its lower-left cell and extends right by its width and up by its height. Automatic monitoring sites and candidate sensor locations are multiples of the spacing. Manual targets can be any free cell center. Only obstacle-free sites need coverage. The station footprint also excludes sensor placement. Its side is 1 + 2 times base_margin. Older files default to one cell. The scenario files use spacing 2, sensing radius 5.5 and radio radius 8."
             ),
             h("Generation"),
             p(
@@ -216,7 +216,7 @@ def main():
             ),
             h("Validation and replay"),
             p(
-                "From the repository root run python -m Dataset.generate_dataset. The scenario name selects the size and count. Saved JSON stores the mode in monitoring_mode and the target coordinate pairs in manual_points. Older files default to automatic with no manual targets. The search uses a separate seed. The initial graph tests whether connected sites can cover all required points."
+                "From the repository root run python -m Dataset.generate_dataset. The scenario name selects the size and count. Saved JSON stores the mode in monitoring_mode and the target coordinate pairs in manual_points. Older files default to automatic with no manual targets. Saved coordinates stay the same when loaded on the upward-Y canvas. The search uses a separate seed. The initial graph tests whether connected sites can cover all required points."
             ),
             h("Limits of the data"),
             p(
@@ -261,10 +261,10 @@ def main():
             h("Memetic algorithm"),
             flow(True),
             p(
-                "MA uses the same parents, crossover, mutation and elites. By default 45% of children enter local search. Find whole disconnected groups. For each group, find the closest pair across the gap to the base component. For holes, choose up to three uncovered targets from the active mode and their nearest active sensors."
+                "MA uses the same parents, crossover, mutation and elites. By default each eligible child has a 45% chance of local search. The default local cap is 30% of the configured score budget. Unused scores remain available to evolution. Find whole disconnected groups. For each group, find the closest pair across the gap to the base component. For holes, choose up to three uncovered targets from the active mode and their nearest active sensors."
             ),
             p(
-                "Try legal sites one candidate step away, including diagonals. Try sites toward the target first. Score the whole changed deployment and keep only a strict improvement. For a feasible child, try deleting a spare node. Limit the search to two rounds and the remaining budget."
+                "Try legal sites one candidate step away, including diagonals. Try sites toward the target first. Keep the first strict improvement. On a feasible child, try removing a spare node. Reuse cached scores, skip repeated choices and make at most two rounds and four new scores per child within the adaptive cap."
             ),
             PageBreak(),
             h("Paired experiment results"),

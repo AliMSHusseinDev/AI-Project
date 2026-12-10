@@ -49,13 +49,16 @@ def test_comparison_validation_and_selective_exports(tmp_path, monkeypatch):
             file = tmp_path / exports.FILES[kind][0]
             assert data == file.read_bytes() and len(list(tmp_path.iterdir())) == 1
             if kind == "png":
-                assert Image.open(io.BytesIO(data)).size == (1120, 1008)
+                assert Image.open(io.BytesIO(data)).size == (1320, 1860)
             elif kind == "csv":
                 rows = list(csv.reader(io.StringIO(data.decode())))
                 assert (
                     rows[0] == ["Metric", "GA", "MA"]
                     and int(rows[2][1]) == result["result"][0]["count"]
                 )
+                table = {label: [ga, ma] for label, ga, ma in rows[1:]}
+                assert table["Parent selection"] == ["Tournament Selection"] * 2
+                assert table["Local search evaluation cap"] == ["—", "180"]
             else:
                 assert data.startswith(b"%PDF")
             file.unlink()
@@ -146,7 +149,7 @@ def test_repeated_runs_and_restart():
     keys = set()
     for restart in range(2):
         with TestClient(app) as client:
-            assert client.get("/api/health").json()["protocol"] == 2
+            assert client.get("/api/health").json()["protocol"] == 4
             if keys:
                 assert client.get("/api/jobs/" + next(iter(keys))).status_code == 404
             for i in range(10):

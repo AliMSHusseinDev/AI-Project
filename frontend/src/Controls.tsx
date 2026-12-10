@@ -19,7 +19,9 @@ const tips: Record<string, string> = {
   Generations: "Maximum evolutionary rounds.",
   "Evaluation budget": "Maximum new unique fitness scores per method.",
   "Local fraction":
-    "Probability of local search on each MA child (0.45 means 45%).",
+    "Chance to refine an eligible MA child (0.45 means 45%).",
+  "Local Search Budget Fraction": "Maximum share of the configured evaluation budget for local search (0.30 × 600 = 180 scores).",
+  "Elite Count": "Number of best parents carried unchanged into the next generation.",
   "Base station X": "Column of the station center.",
   "Base station Y": "Row of the station center.",
   "Sensing radius": "Maximum clear sensing distance in grid units.",

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def verify_site(url):
     local = build_opener(ProxyHandler({}))
     with local.open(url + "/api/health", timeout=10) as response:
-        if json.load(response).get("protocol") != 2:
+        if json.load(response).get("protocol") != 4:
             raise RuntimeError("Unexpected API version")
     with local.open(url + "/", timeout=10) as response:
         if b'id="root"' not in response.read():

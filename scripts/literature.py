@@ -84,7 +84,7 @@ def write_reviews(folder):
         ):
             body.extend([heading(label), paragraph(text)])
         name = title.replace(":", " -")
-        save(folder / f"{index}.{name}.pdf", title, body, "Literature review")
+        save(folder / f"{index}.{name}.pdf", title, body, "Literature review", page_offset=index)
     rows = [["Member Name", "Member ID", "Member Number", "Literature"]] + [
         ["[Name]", "[ID]", i, title] for i, (_, title, *_) in enumerate(PAPERS, 1)
     ]

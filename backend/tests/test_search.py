@@ -1,6 +1,6 @@
 import random
 import pytest
-from backend.app.environment import Environment, generate
+from backend.app.environment import Environment, Obstacle, generate
 from backend.app.fitness import Terrain, Evaluator
 from backend.app.evolution import (
     connected_seed,
@@ -10,6 +10,9 @@ from backend.app.evolution import (
     improve_deployment_with_local_search,
     optimize,
     Settings,
+    selection_weights,
+    point_crossover,
+    next_population,
 )
 from backend.app.validation import validate
 
@@ -57,7 +60,7 @@ def test_targeted_local_search(goal):
     old = evaluator.evaluate(deployment)
     stats = dict(attempts=0, improvements=0, evaluations=0)
     improved = improve_deployment_with_local_search(
-        deployment, evaluator, random.Random(1), stats
+        deployment, evaluator, random.Random(1), stats, allowance=16
     )
     score = evaluator.evaluate(improved)
     assert stats["evaluations"] <= 16 and stats["attempts"] == 1
@@ -152,13 +155,20 @@ def test_budget_stop_and_generation_stop():
             short["termination"] == "Evaluation budget" and short["evaluations"] == 80
         )
         assert short["generations"] <= short["history"][-1]["generation"]
-    for fraction in (0, 1):
-        result = optimize(
-            env,
-            Settings(population=8, generations=1, budget=600, local_fraction=fraction),
-            "MA",
-        )
-        assert result["local"]["attempts"] == fraction * 6
+    settings = Settings(population=8, budget=80, generations=300, local_fraction=1)
+    ga, ma = (optimize(env, settings, method) for method in ("GA", "MA"))
+    assert ga["initial_population_id"] == ma["initial_population_id"]
+    assert ga["history"][0] == ma["history"][0]
+    assert ga["local"]["evaluations"] == 0
+    assert 0 < ma["local"]["evaluations"] <= ma["local"]["budget"] == 24
+    for run in (ga, ma):
+        assert len(run["evaluation_history"]) == run["evaluations"]
+        assert run["evaluation_history"][-1] == run["cost"]
+    for local in ({"local_fraction": 0}, {"local_budget_fraction": 0}):
+        disabled = optimize(env, settings.model_copy(update=local), "MA")
+        assert disabled["local"]["attempts"] == 0
+        assert disabled["history"] == ga["history"]
+        assert disabled["positions"] == ga["positions"]
 
 
 def test_illegal_sensor_and_invalid_environment_fail_independently():
@@ -196,8 +206,6 @@ def test_manual_targets_change_search_and_independent_audit(method):
 
 
 def test_manual_point_behind_obstacle_fails_independent_audit():
-    from backend.app.environment import Obstacle
-
     env = Environment(
         size=20,
         base=(0, 0),
@@ -227,6 +235,91 @@ def test_ma_repairs_off_lattice_manual_target():
     stats = dict(attempts=0, evaluations=0, improvements=0)
     assert evaluator.evaluate(child).holes == 1
     improved = improve_deployment_with_local_search(
-        child, evaluator, random.Random(7), stats
+        child, evaluator, random.Random(7), stats, allowance=16
     )
     assert evaluator.evaluate(improved).holes == 0 and stats["evaluations"] > 0
+
+
+def test_vertical_wall_and_relay_use_the_same_cartesian_coordinates():
+    env = Environment(
+        size=21,
+        base=(2, 2),
+        sensing=3,
+        communication=4,
+        obstacles=[Obstacle(id="wall", x=2, y=4, w=1, h=3)],
+        monitoring_mode="manual",
+        manual_points=[(2, 3), (2, 10)],
+    )
+    terrain = Terrain(env)
+    positions = [(0, 4), (0, 8), (2, 8)]
+    deployment = frozenset(terrain.index[p] for p in positions)
+    assert (2, 4) not in terrain.index and (2, 6) not in terrain.index
+    assert Evaluator(terrain, 80).evaluate(deployment).cost == 3
+    assert terrain.index[(0, 4)] in terrain.neighbors[terrain.index[(0, 8)]]
+    result = dict(
+        environment_id=env.identifier(),
+        positions=positions,
+        count=3,
+        coverage=100,
+        connectivity=100,
+        holes=[],
+        unreachable=[],
+        feasible=True,
+    )
+    assert validate(env, result)["passed"]
+
+    # Dropping the low-Y relay disconnects the upper pair and uncovers (2, 3).
+    disconnected = deployment - {terrain.index[(0, 4)]}
+    score = Evaluator(terrain, 80).evaluate(disconnected)
+    assert (score.holes, score.disconnected) == (1, 2)
+    audit = validate(env, result | {"positions": positions[1:], "count": 2})
+    assert not audit["passed"] and (audit["coverage"], audit["connectivity"]) == (50, 0)
+
+
+def test_minimization_weights_and_deterministic_point_crossovers():
+    from types import SimpleNamespace
+
+    parents = [frozenset([i]) for i in range(4)]
+    scores = [0, 10, 3, 3]
+    evaluator = SimpleNamespace(
+        cache={p: SimpleNamespace(cost=c) for p, c in zip(parents, scores, strict=True)}
+    )
+    for method in ("roulette", "rank"):
+        zero, high, mid, tie = selection_weights(parents, evaluator, method)
+        assert zero > mid == tie > high > 0
+
+    terrain = SimpleNamespace(sites=list(range(6)))
+    left, right = frozenset({0, 2, 4}), frozenset({1, 3, 5})
+    for cuts in (1, 2):
+        rng = random.Random(12)
+        actual = point_crossover(left, right, terrain, rng, cuts=cuts)
+        bounds = sorted(random.Random(12).sample(range(1, 6), cuts))
+        expected = {
+            i for i in range(6)
+            if i in (right if sum(c <= i for c in bounds) % 2 else left)
+        }
+        assert actual == expected
+    assert point_crossover(left, right, SimpleNamespace(sites=[0]), random.Random(12), cuts=2) == left
+
+
+def test_survivor_rules_and_local_cap_edges():
+    parents = [frozenset([i]) for i in range(4)]
+    offspring = [frozenset([4]), parents[3], frozenset([5])]
+    scores = dict(zip(parents + [offspring[0], offspring[2]], [1, 2, 3, 9, 5, 6], strict=True))
+    births = dict(zip(parents, [0, 1, 0, 0], strict=True))
+    for rule, expected in (
+        ("generational", parents[:1] + offspring),
+        ("fitness", parents[:3] + [offspring[0]]),
+        ("age", [parents[0], offspring[0], offspring[2], parents[1]]),
+    ):
+        assert next_population(parents, offspring, 1, rule, scores.__getitem__, births, 2) == expected
+    assert Settings(budget=100, local_budget_fraction=0.29).local_evaluation_limit == 29
+    for cap in (0, 1):
+        cfg = Settings(budget=80, generations=300, local_fraction=1, local_budget_fraction=cap)
+        result = optimize(Environment(size=20), cfg, "MA")
+        assert result["evaluations"] == 80
+        assert 0 <= result["local"]["evaluations"] <= cfg.local_evaluation_limit
+    with pytest.raises(ValueError, match="Elite count"):
+        Settings(population=4, elites=4)
+    with pytest.raises(ValueError):
+        Settings(local_budget_fraction=1.01)

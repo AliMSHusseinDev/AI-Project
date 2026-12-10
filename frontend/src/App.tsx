@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import TerrainCanvas from "./TerrainCanvas";
 import { Controls, NumberField } from "./Controls";
+import { GeneticOperators, operatorDefaults, type OptimizationSettings } from "./GeneticOperators";
 const Results = lazy(() =>
   import("./Results").then((module) => ({ default: module.Results })),
 );
@@ -63,12 +64,14 @@ const legend = [
 ];
 const paths = ["Environment", "Results"] as const;
 type Page = (typeof paths)[number];
-const settingsDefault = {
+const settingsDefault: OptimizationSettings = {
   seed: 7,
   budget: 600,
   population: 18,
   generations: 40,
   local_fraction: 0.45,
+  local_budget_fraction: 0.30,
+  ...operatorDefaults,
 };
 export default function App() {
   const [page, setPage] = useState<Page>("Environment"),
@@ -113,6 +116,13 @@ export default function App() {
     editing = useRef(false);
   const cursor = useRef<HTMLOutputElement>(null);
   const result = results[index];
+  function updateSettings(patch: Partial<typeof settingsDefault>) {
+    if (busy || Object.entries(patch).every(([key, value]) =>
+      settings[key as keyof typeof settingsDefault] === value
+    )) return;
+    setSettings({ ...settings, ...patch });
+    clearResults();
+  }
   function clearResults() {
     version.current++;
     setJob("");
@@ -235,7 +245,7 @@ export default function App() {
     let live = true;
     api("health")
       .then(async (health) => {
-        if (health.protocol !== 2)
+        if (health.protocol !== 4)
           throw Error(
             "A different API is running. Close the old server and restart this copy of AI Project.",
           );
@@ -289,7 +299,7 @@ export default function App() {
     setProgress({ label: "Preparing run", percent: 0 });
     try {
       const { id } = await api("jobs", {
-        protocol: 2,
+        protocol: 4,
         mode: method,
         environment: env,
         settings,
@@ -541,30 +551,33 @@ export default function App() {
                         ["budget", "Evaluation budget", 80, 5000],
                         ["population", "Population", 4, 80],
                         ["generations", "Generations", 1, 300],
-                        ["local_fraction", "Local fraction", 0, 1],
                       ] as const
                     )
-                      .filter(
-                        ([key]) => key !== "local_fraction" || mode !== "GA",
-                      )
                       .map(([key, label, min, max]) => (
                         <NumberField
                           key={key}
                           label={label}
                           min={min}
                           max={max}
-                          step={key === "local_fraction" ? 0.05 : 1}
                           value={settings[key]}
-                          set={(n) => {
-                            if (!busy && n !== settings[key]) {
-                              setSettings({ ...settings, [key]: n });
-                              clearResults();
-                            }
-                          }}
+                          set={(n) => updateSettings(key === "population"
+                            ? { population: n, elites: Math.min(settings.elites, n - 1) }
+                            : { [key]: n })}
                           disabled={busy}
                         />
                       ))}
                   </div>
+                  {mode !== "GA" && (
+                    <div className="two">
+                      <NumberField label="Local fraction" min={0} max={1} step={0.05}
+                        value={settings.local_fraction} disabled={busy}
+                        set={(local_fraction) => updateSettings({ local_fraction })} />
+                      <NumberField label="Local Search Budget Fraction" min={0} max={1} step={0.01}
+                        value={settings.local_budget_fraction} disabled={busy}
+                        set={(local_budget_fraction) => updateSettings({ local_budget_fraction })} />
+                    </div>
+                  )}
+                  <GeneticOperators settings={settings} disabled={busy} update={updateSettings} />
 
                   {emptyManual && (
                     <p className="hint">
@@ -713,7 +726,7 @@ export default function App() {
                   }}
                 />
                 <div className="map-foot">
-                  <span>Grid coordinates</span>
+                  <span>Grid coordinates (X, Y)</span>
                   <span>
                     {result
                       ? result.algorithm +
