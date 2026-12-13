@@ -1,44 +1,63 @@
 {
-  "size": 40,
-  "base": [
-    20,
-    20
-  ],
-  "base_margin": 0,
-  "sensing": 5.5,
-  "communication": 8.0,
-  "spacing": 2,
-  "seed": 42,
-  "obstacles": [
-    {
-      "id": "block-0",
-      "x": 17,
-      "y": 15,
-      "w": 1,
-      "h": 1
-    },
-    {
-      "id": "block-1",
-      "x": 6,
-      "y": 34,
-      "w": 2,
-      "h": 2
-    },
-    {
-      "id": "block-2",
-      "x": 27,
-      "y": 2,
-      "w": 1,
-      "h": 5
-    },
-    {
-      "id": "block-3",
-      "x": 13,
-      "y": 14,
-      "w": 1,
-      "h": 1
+  "environment": {
+    "size": 40,
+    "base": [
+      20,
+      20
+    ],
+    "base_margin": 0,
+    "sensing": 5.5,
+    "communication": 8.0,
+    "spacing": 2,
+    "seed": 42,
+    "obstacles": [
+      {
+        "id": "block-0",
+        "x": 17,
+        "y": 15,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "block-1",
+        "x": 6,
+        "y": 34,
+        "w": 2,
+        "h": 2
+      },
+      {
+        "id": "block-2",
+        "x": 27,
+        "y": 2,
+        "w": 1,
+        "h": 5
+      },
+      {
+        "id": "block-3",
+        "x": 13,
+        "y": 14,
+        "w": 1,
+        "h": 1
+      }
+    ],
+    "monitoring_mode": "automatic",
+    "manual_points": []
+  },
+  "optimization": {
+    "mode": "Comparison",
+    "settings": {
+      "population": 12,
+      "generations": 150,
+      "budget": 160,
+      "seed": 100,
+      "local_fraction": 0.45,
+      "local_budget_fraction": 0.3,
+      "parent_selection": "tournament",
+      "crossover": "geographic",
+      "mutation": "mixed",
+      "survivor_selection": "generational",
+      "elitism": true,
+      "elites": 2
     }
-  ],
-  "monitoring_mode": "automatic",
-  "manual_points": []
+  }
 }

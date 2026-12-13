@@ -21,6 +21,7 @@ from .environment import (
 )
 from .evolution import Settings, optimize
 from .benchmarks import benchmark
+from .scenarios import Scenario
 from .validation import validate
 from .exports import export
 
@@ -155,6 +156,11 @@ def health():
 @app.post("/api/environment")
 def check_environment(environment: Environment):
     return environment
+
+
+@app.post("/api/scenario")
+def check_scenario(scenario: Scenario):
+    return scenario
 
 
 @app.post("/api/generate")

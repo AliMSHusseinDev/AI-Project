@@ -7,6 +7,7 @@ A Python implementation of Genetic Algorithm (GA) and Memetic Algorithm (MA) sen
 | File | Contents |
 |---|---|
 | [Documentation.pdf](Documentation/Documentation.pdf) | Project 21 report with the problem, system diagrams, GA and MA flowcharts, dataset, paired experiments, separate convergence charts, operator comparisons, references and team roster |
+| [Experiment_Results.csv](Experiment_Results.csv) | All individual runs from the current three-map study |
 | [Literature.pdf](Documentation/Literature.pdf) | Index and six paper reviews, each with a source link |
 | [Our Cover Sheet.pdf](Documentation/Our%20Cover%20Sheet.pdf) | Completed roster and selected project, formatted for monochrome printing |
 
@@ -44,7 +45,7 @@ A previous API (commit `74596e6`) replaced a temporary `pending` file with `prog
 5. **Optimize.** Select GA, MA or Comparison and click Run. Set the algorithm seed, population, generation limit and score budget. **Genetic Operators** contains searchable choices for parent selection, crossover, mutation and survivor selection, plus an elitism switch and elite count. **Reset to Defaults** restores those controls. MA also has **Local Fraction** and **Local Search Budget Fraction**. Cancel stops a pending run. The map selector chooses which result is drawn.
 6. **Inspect and validate.** Read the four cards and toggle map layers. Blue circles mark maximum communication range. Red circles mark maximum sensing range. The purple diamond marks the station center inside its footprint. Actual links require clear sight. **Validate Solution** rebuilds coverage and routes. It independently checks site placement and environment integrity as well. A failed check lists the violated conditions.
 7. **Compare and export.** Open Results to see the table and convergence curves. After Comparison, select exactly one format and click **Download Comparison**. The browser downloads that file and Python stores a copy in `outputs/`. The PNG contains the table alone. Repeated exports replace that format's file. The folder begins empty and is created on demand in a fresh checkout.
-8. **Repeat the five assessment experiments.** Use the settings on page 9 of [Documentation.pdf](Documentation/Documentation.pdf#page=9) and run each in Comparison mode. The separate automated benchmark is available from the command line. Changing geometry clears previous results.
+8. **Repeat the report study.** Load scale20.json, scale40.json or dense40.json from `Dataset/scenarios/`. Each file restores its saved map and the Comparison baseline listed on page 9 of [Documentation.pdf](Documentation/Documentation.pdf#page=9). Change one setting or seed, run, and click **Validate Solution**. Reload the same file to restore the baseline.
 
 ## What the algorithms measure
 
@@ -80,17 +81,14 @@ From the project root on Windows:
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q backend/tests
 npm --prefix frontend run build
-.\.venv\Scripts\python.exe -m Dataset.generate_dataset
-.\.venv\Scripts\python.exe -m backend.app.benchmarks --trials 10 --out Assessment/repeat
-.\.venv\Scripts\python.exe -m scripts.compare_operators --out Assessment/repeat/operator_trials.json
+New-Item -ItemType Directory -Force Assessment/repeat
+.\.venv\Scripts\python.exe -m scripts.compare_operators --out Assessment/repeat/operator_trials.json --csv Assessment/repeat/Experiment_Results.csv
 .\.venv\Scripts\python.exe -m scripts.verify_project --replay
 ```
 
-The supplemental automated benchmark uses five synthetic terrains, environment seed 42, and paired algorithm seeds 100 through 109. Each method receives up to 100 distinct scores. The trial JSON stores coordinates, generations, local-search statistics and convergence. Runtime depends on the machine. The original summaries use sample standard deviations across repeated algorithm seeds.
+The report study reads the three saved maps and changes one search setting at a time across seeds 100–107. Each run can use up to 160 scores or 150 full generations. The study records 864 runs. The evidence CSV has one row per run, including all settings, runtime, result coordinates, histories and audit. Time varies by machine. `trials.json` and `summary.csv` in `Assessment/evidence` archive an earlier benchmark.
 
-The operator comparison changes one setting at a time for each method on three fixed terrains and seeds 100 through 107. It holds the 160-score cap fixed and records 864 independently audited runs across all operator, population, elitism and local-search categories. The options affect the offline experiment only. The studio uses its documented GA and MA defaults.
-
-For browser QA, install Playwright into the same environment and run `python -m playwright install chromium`. With both servers running and an empty exports folder, run `python scripts/check_browser.py`. It uses a temporary browser profile and removes its own verified test downloads. Use `--chromium PATH` to select a system Chromium. Run the five browser comparisons again with `python scripts/run_assessment.py --out Assessment/repeat/assessment_runs.json` after creating `Assessment/repeat`. Results in `Assessment/evidence` are the records used for the submission.
+For browser QA, install Playwright in the same environment, then run `python -m playwright install chromium`. With both servers running and an empty exports folder, run `python scripts/check_browser.py`. To check all three saved presets, including single runs, run `python -m scripts.run_assessment --out Assessment/repeat/assessment_runs.json`. Use `--chromium PATH` for system Chromium or `--url URL` for a packaged studio.
 
 ## Submission guide
 
@@ -101,7 +99,7 @@ For browser QA, install Playwright into the same environment and run `python -m 
 | frontend/src | React controls, Canvas interaction, comparison table and convergence chart |
 | Dataset | Reproducible synthetic environments and generation rules |
 | Documentation | The three submission PDFs |
-| Assessment/evidence | Five browser comparisons, 100 benchmark trials, 864 operator trials, and regression results |
+| Assessment/evidence | Three browser comparisons with individual replay, 864 operator trials, and regression results |
 | outputs | Explicit comparison downloads only |
 
 The recorded build, tests and browser checks used Linux, Python 3.12 and Chromium. Native Windows execution remains to be verified.

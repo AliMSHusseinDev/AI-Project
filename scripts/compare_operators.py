@@ -1,17 +1,16 @@
 """Compare one operator or parameter at a time on matched terrain/seed pairs."""
 
 import argparse
+import csv
 import json
 import platform
 from pathlib import Path
 
-from backend.app.benchmarks import scenario
 from backend.app.evolution import Settings, optimize
+from backend.app.scenarios import SCENARIO_NAMES, read_scenario
 
 
-CASES = ("scale20", "clear40", "dense40")
 SEEDS = range(100, 108)
-SETTINGS = Settings(population=12, generations=150, budget=160)
 VARIANTS = (
     ("Parent selection", "Roulette wheel", {"parent_selection": "roulette"}),
     ("Parent selection", "Rank", {"parent_selection": "rank"}),
@@ -40,7 +39,8 @@ RECORDED_FIELDS = (
     "coverage", "connectivity", "seconds", "cost", "evaluations",
     "generations", "termination", "local", "history", "feasible", "audit",
     "holes", "unreachable", "initial_population_id", "initial_evaluations",
-    "evaluation_history",
+    "evaluation_history", "possible", "initial_count", "monitoring_count",
+    "monitoring_mode", "links",
 )
 
 
@@ -53,13 +53,13 @@ def configurations(algorithm, settings):
 
 def compare():
     rows = []
-    for name in CASES:
-        environment = scenario(name)
+    for name in SCENARIO_NAMES:
+        scenario = read_scenario(name)
         for seed in SEEDS:
-            settings = SETTINGS.model_copy(update={"seed": seed})
+            settings = scenario.optimization.settings.model_copy(update={"seed": seed})
             for algorithm in ("GA", "MA"):
                 for category, variant, config in configurations(algorithm, settings):
-                    result = optimize(environment, config, algorithm)
+                    result = optimize(scenario.environment, config, algorithm)
                     row = dict(case=name, category=category, variant=variant)
                     for field in RECORDED_FIELDS:
                         row[field] = result[field]
@@ -67,11 +67,34 @@ def compare():
     return {"platform": platform.system(), "python": platform.python_version(), "records": rows}
 
 
+def csv_row(record):
+    row = {name: record[name] for name in ("case", "algorithm", "seed", "category", "variant")}
+    for key, value in record["settings"].items():
+        if key != "seed":
+            row[key] = value
+    row["validation_passed"] = record["audit"]["passed"]
+    row["local_evaluations"] = record["local"]["evaluations"]
+    for key in RECORDED_FIELDS[4:]:
+        value = record[key]
+        row[key] = json.dumps(value, separators=(",", ":")) if isinstance(value, (dict, list)) else value
+    return row
+
+
+def write_csv(path, records):
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(csv_row(records[0])), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(csv_row(record) for record in records)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--csv", type=Path)
     args = parser.parse_args()
     data = compare()
     args.out.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
+    if args.csv:
+        write_csv(args.csv, data["records"])
     passed = sum(r["audit"]["passed"] for r in data["records"])
     print(f"Executed {len(data['records'])} runs. Independent audit passed in {passed}.")

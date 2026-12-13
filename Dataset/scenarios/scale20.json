@@ -1,23 +1,42 @@
 {
-  "size": 20,
-  "base": [
-    10,
-    10
-  ],
-  "base_margin": 0,
-  "sensing": 5.5,
-  "communication": 8.0,
-  "spacing": 2,
-  "seed": 42,
-  "obstacles": [
-    {
-      "id": "block-0",
-      "x": 8,
-      "y": 7,
-      "w": 1,
-      "h": 1
+  "environment": {
+    "size": 20,
+    "base": [
+      10,
+      10
+    ],
+    "base_margin": 0,
+    "sensing": 5.5,
+    "communication": 8.0,
+    "spacing": 2,
+    "seed": 42,
+    "obstacles": [
+      {
+        "id": "block-0",
+        "x": 8,
+        "y": 7,
+        "w": 1,
+        "h": 1
+      }
+    ],
+    "monitoring_mode": "automatic",
+    "manual_points": []
+  },
+  "optimization": {
+    "mode": "Comparison",
+    "settings": {
+      "population": 12,
+      "generations": 150,
+      "budget": 160,
+      "seed": 100,
+      "local_fraction": 0.45,
+      "local_budget_fraction": 0.3,
+      "parent_selection": "tournament",
+      "crossover": "geographic",
+      "mutation": "mixed",
+      "survivor_selection": "generational",
+      "elitism": true,
+      "elites": 2
     }
-  ],
-  "monitoring_mode": "automatic",
-  "manual_points": []
+  }
 }

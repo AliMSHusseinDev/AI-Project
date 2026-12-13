@@ -4,13 +4,11 @@ import argparse
 import json
 from pathlib import Path
 from statistics import mean
-from xml.sax.saxutils import escape
 
 from reportlab.graphics.shapes import Drawing, Line, Rect
 from reportlab.lib.colors import black, white
 from reportlab.platypus import PageBreak
 
-from literature import PAPERS
 from report_layout import ROOT, WIDTH, heading as h, label, paragraph as p, save, table
 
 
@@ -37,7 +35,7 @@ def generation_charts(records):
             drawing.add(Line(left, y, left + plot_width, y, strokeColor=black, strokeWidth=0.35))
             label(drawing, left - 15, y - 3, str(value), 8)
         drawing.add(Line(left, bottom, left, bottom + plot_height, strokeColor=black))
-        for generation in range(0, end + 1, 10):
+        for generation in range(0, end + 1, max(1, end // 4)):
             x, _ = pos({"cost": low, "generation": generation})
             label(drawing, x, bottom - 13, str(generation), 8)
         for first, last in zip(record["history"], record["history"][1:]):
@@ -54,8 +52,8 @@ def time_chart(runs):
     left, plot_width = 82, 375
     limit = max(r["seconds"] for entry in runs for r in entry["results"]) * 1.04
     for index, entry in enumerate(runs, 1):
-        y = 161 - index * 25
-        label(drawing, 36, y + 2, f"Case {index}", 9)
+        y = 161 - index * 36
+        label(drawing, 36, y + 2, entry["case"], 9)
         for result, offset, fill in zip(entry["results"], (4, -5), (black, white), strict=True):
             width = result["seconds"] / limit * plot_width
             drawing.add(Rect(left, y + offset, width, 7, fillColor=fill, strokeColor=black))
@@ -72,7 +70,7 @@ def comparison_table(records, algorithm):
         if result["algorithm"] == algorithm:
             groups.setdefault(result["variant"], []).append(result)
     baseline = {(r["case"], r["seed"]): r["count"] for r in groups["Baseline"]}
-    cases = ("scale20", "clear40", "dense40")
+    cases = tuple(dict.fromkeys(r["case"] for r in groups["Baseline"]))
     rows = [["Change vs. baseline", *cases, "Better / tie / worse", "Mean ms"]]
     for name, runs in groups.items():
         if name == "Baseline":
@@ -91,39 +89,30 @@ def report(out, page_offset):
     data = json.loads((evidence / "operator_trials.json").read_text())
     records = data["records"]
     browser_runs = json.loads((evidence / "assessment_runs.json").read_text())
-    plot_run = browser_runs[3]["results"]
-    references = [
-        p(f'{index}. {escape(authors)} ({year}). <i>{escape(title)}</i>. Journal of Open Source Software. '
-          f'<link href="https://doi.org/10.21105/joss.{identifier}"><u>doi:10.21105/joss.{identifier}</u></link>', "small")
-        for index, (identifier, title, authors, year, *_) in enumerate(PAPERS, 1)
-    ]
+    plot_run = next(entry["results"] for entry in browser_runs if entry["case"] == "dense40")
+    passed = sum(r["audit"]["passed"] for r in records)
     save(out, "Comparison and discussion", [
         h("GA and MA across generations"),
-        p("Browser case 4 uses a 40 by 40 grid with eight obstacles. Both runs use algorithm seed 7, population 18, a 40-generation cap and a 600-score cap per method. The vertical axis shows best fitness cost. Both curves stay feasible, so their cost equals active sensor count."),
+        p("The dense40 browser run uses algorithm seed 100. Each method has up to 160 new scores "
+          "and 150 full rounds. The vertical axis shows best cost."),
         generation_charts(plot_run),
-        p("The panels share their axes. MA ends early at its score cap. Its last checkpoint can reflect a partial generation, and no line is extrapolated past that checkpoint. GA ends at the generation cap. Compare search effort using the distinct-score totals in the preceding table.", "small"),
-        h("Runtime across the five browser cases"),
+        p("The last checkpoint can be part of a round. The two methods can use the same number "
+          "of new scores and finish different numbers of rounds.", "small"),
+        h("Runtime on the three saved maps"),
         time_chart(browser_runs),
-        p("Elapsed time includes terrain setup, scoring and the final audit. Case 5 was the largest and slowest for both methods. These single browser timings describe the recorded machine and run.", "small"),
+        p("Each bar is one browser run at seed 100. Time includes terrain setup, search and audit.", "small"),
         PageBreak(),
         h("Controlled operator comparisons"),
-        p(f"{len(records)} independently audited runs on {data['platform']} with Python {data['python']}. Each variant uses the same three terrains and eight seeds (100 to 107) as its corresponding baseline. Runs could stop at 160 distinct scores or at 150 full generations. One setting changes at a time."),
-        p("Baseline: three-way tournament, geographic crossover (85%), mixed add/remove/move mutation (80%), population 12, and two elite survivors. MA gives each eligible child a 45% chance with a local cap of 30% of the configured score budget. Uniform crossover keeps shared sites and samples each differing site with probability one half. With zero elites, offspring replace every parent while the engine records the best result seen.", "small"),
-        p("Baseline rows give mean feasible sensor counts. Other rows show the mean paired change in that count, with negative values indicating fewer sensors. Better, tie and worse count pairs across all 24 terrain/seed combinations. Times include precomputation and audit.", "small"),
+        p(f"{passed}/{len(records)} audits passed on {data['platform']} with Python {data['python']}. "
+          "Each setting uses the same three maps and seeds 100–107. One setting changes at a time."),
+        p("Map columns show actual means in the baseline row and mean paired changes below. "
+          "A negative value means fewer sensors. Time always shows the mean in milliseconds."),
         h("Genetic algorithm"),
         comparison_table(records, "GA"),
+        PageBreak(),
         h("Memetic algorithm"),
         comparison_table(records, "MA"),
-        PageBreak(),
-        h("What the operator comparisons show"),
-        p("<b>Parent selection and crossover.</b> Compare roulette wheel and rank against the tournament baseline on each terrain. Uniform crossover had mixed results by terrain. Geographic splits preserve spatial groups that can supply coverage or act as relay chains. The experiment measured counts and timings, so this explanation is a hypothesis about the mechanism."),
-        p("<b>Mutation and population.</b> The table reports each fixed mutation choice against mixed mutation. Combined mutation can directly remove redundancy or add a useful relay. With a fixed score budget, population 6 generally improved counts relative to 12, while population 24 generally increased counts. A smaller population can complete more generations on the same budget. The experiment did not isolate diversity from generation count."),
-        p("<b>Survivors and local search.</b> Replacing every parent generally worsened counts, especially in GA. The best seen layout was retained for output in every variant, so the comparison concerns which parents can produce offspring. Compare the two local fractions and the local budget variants. Higher frequency can spend scores earlier within the same cap."),
-        h("Conclusion and future work"),
-        p("Both methods produced deployments with full discrete coverage and base connectivity in the five browser cases. The paired tables show how many sensors each method used on each terrain. The independent validator checks each solution, while the synthetic terrain assumes opaque rectangles and fixed ranges. The larger terrain raises visibility and routing costs, and the observed counts do not certify the global optimum. Future work should test larger budgets and more seeds, tune local-search intensity, and compare static links with measured radio propagation."),
-        h("References"),
-        p("Literature.pdf contains the six full reviews and links to the original articles. The related-tools section earlier in this report cites Cooja and ns-3.", "small"),
-        *references,
+        p("Full statistics and conclusions are in Documentation.pdf. Experiment_Results.csv gives the individual runs."),
     ], "Results and discussion", page_offset=page_offset)
 
 

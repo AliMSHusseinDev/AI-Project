@@ -73,6 +73,10 @@ const settingsDefault: OptimizationSettings = {
   local_budget_fraction: 0.30,
   ...operatorDefaults,
 };
+type ScenarioFile = {
+  environment: Env;
+  optimization: { mode: "Comparison"; settings: OptimizationSettings };
+};
 export default function App() {
   const [page, setPage] = useState<Page>("Environment"),
     [env, setEnv] = useState(initial),
@@ -139,6 +143,33 @@ export default function App() {
       id === BASE_ID || next.obstacles.some((r) => r.id === id) ? id : null,
     );
     clearResults();
+  }
+  async function loadFile(selectedFile: File) {
+    if (!online || busy || editing.current || active.current) return;
+    const stamp = ++version.current;
+    try {
+      const data = JSON.parse(await selectedFile.text());
+      if (data && typeof data === "object" && "environment" in data) {
+        const scenario: ScenarioFile = await api("scenario", data);
+        if (stamp !== version.current) return;
+        setTool(null);
+        setManual(false);
+        setBefore([]);
+        setAfter([]);
+        apply(scenario.environment);
+        setMode(scenario.optimization.mode);
+        setSettings(scenario.optimization.settings);
+      } else {
+        const next: Env = await api("environment", data);
+        if (stamp !== version.current) return;
+        setTool(null);
+        change(next);
+        setCount(next.obstacles.length);
+      }
+      setNotice("Environment loaded.");
+    } catch (error) {
+      if (stamp === version.current) setNotice(String(error));
+    }
   }
   function change(next: Env) {
     if (busy || JSON.stringify(next) === JSON.stringify(env)) return;
@@ -417,7 +448,7 @@ export default function App() {
           </div>
           {page === "Environment" && (
             <div className="row">
-              <button disabled={busy} onClick={() => file.current?.click()}>
+              <button disabled={busy || generating || !online} onClick={() => file.current?.click()}>
                 <FolderOpen />
                 Load
               </button>
@@ -442,22 +473,10 @@ export default function App() {
           type="file"
           accept=".json"
           hidden
-          onChange={async (e) => {
+          onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
-            if (!f) return;
-            const stamp = version.current;
-            try {
-              const next = await api("environment", JSON.parse(await f.text()));
-              if (stamp === version.current) {
-                setTool(null);
-                change(next);
-                setCount(next.obstacles.length);
-                setNotice("Environment loaded.");
-              }
-            } catch (error) {
-              setNotice(String(error));
-            }
+            if (f) void loadFile(f);
           }}
         />
         {notice && !busy && (
