@@ -15,7 +15,9 @@ The TA requires the printed cover sheet at the discussion and the electronic doc
 
 ## Start on Windows
 
-Install **Python 3.12** with the Windows Python launcher, extract the entire ZIP, and double-click **run.bat**. The launcher opens a persistent console and installs Python requirements on first use or when they change. One local server hosts both the API and the packaged website. It verifies the homepage and API over HTTP before opening your browser. The console prints the actual URL. Keep it open while using the site. Node.js is only needed for frontend development. To refresh the packaged website after editing its source, run `npm --prefix frontend run build:studio`.
+Extract the entire project ZIP into a writable folder and double-click **run.bat**. On Windows 10 or 11, the launcher uses an available Python 3.12 or downloads the official Windows package into the project. It creates the local environment, checks for missing or outdated libraries, and opens the studio after the local server responds. Keep the console open while using the app.
+
+The first run needs internet access to download any missing components. Subsequent runs reuse Python and the installed packages. Setup needs no administrator access, WinGet, or Node.js. The packaged website is already included. To rebuild it after editing the frontend, run `npm --prefix frontend run build:studio`.
 
 For a manual setup, run these PowerShell commands from the project root.
 
